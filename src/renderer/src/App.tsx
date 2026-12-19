@@ -1,0 +1,361 @@
+import { useEffect, useState } from 'react'
+import { COMMANDS } from '@shared/commands'
+import { ALL_PERMS, KIND_LABEL, PERM_LABEL, type AppSettings, type BotKind, type BotState, type ConnectedUser, type LogLine, type Perm } from '@shared/types'
+
+const STATUS_LABEL = { stopped: 'Parado', connecting: 'Conectando…', online: 'Online', error: 'Erro' } as const
+
+export function App() {
+  const [bots, setBots] = useState<BotState[]>([])
+  const [logs, setLogs] = useState<LogLine[]>([])
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'settings' | 'users' | 'help' | null>(null)
+
+  useEffect(() => {
+    void window.api.listBots().then(setBots)
+    void window.api.getLogs().then(setLogs)
+    void window.api.getSettings().then(setSettings)
+    const off1 = window.api.onBots(setBots)
+    const off2 = window.api.onLog((l) => setLogs((p) => [...p.slice(-299), l]))
+    return () => { off1(); off2() }
+  }, [])
+
+  const online = bots.filter((b) => b.status === 'online').length
+  const noServer = settings !== null && !settings.serverHost
+
+  return (
+    <div className="app">
+      <header>
+        <div>
+          <h1>TS6 Bots</h1>
+          <span className="sub">{online} de {bots.length} online · {settings?.serverHost ? `${settings.serverHost}:${settings.serverPort}` : 'servidor não configurado'}</span>
+        </div>
+        <div className="row">
+          <button onClick={() => setDialog('help')}>Comandos</button>
+          <button onClick={() => setDialog('users')}>Usuários</button>
+          <button onClick={() => setDialog('settings')}>Servidor</button>
+          <button className="primary" onClick={() => setDialog('new')}>+ Novo bot</button>
+        </div>
+      </header>
+
+      {noServer && <div className="notice">Configure o endereço do seu servidor TS6 em “Servidor” para poder ligar os bots.</div>}
+
+      <main>
+        {bots.length === 0 && <p className="empty">Nenhum bot ainda. Crie o primeiro em “+ Novo bot”.</p>}
+        <div className="grid">{bots.map((b) => <BotCard key={b.id} bot={b} />)}</div>
+      </main>
+
+      <Logs logs={logs} bots={bots} />
+      {dialog === 'new' && <NewBot onClose={() => setDialog(null)} />}
+      {dialog === 'help' && <Commands onClose={() => setDialog(null)} />}
+      {dialog === 'users' && settings && (
+        <Users settings={settings} onClose={() => setDialog(null)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s) }} />
+      )}
+      {dialog === 'settings' && settings && (
+        <Settings value={settings} onClose={() => setDialog(null)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s) }} />
+      )}
+    </div>
+  )
+}
+
+function BotCard({ bot }: { bot: BotState }) {
+  const running = bot.status === 'online' || bot.status === 'connecting'
+  const [channel, setChannel] = useState(bot.channel)
+  const [extra, setExtra] = useState((bot.extraChannels ?? []).join(', '))
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <strong>{bot.name}</strong>
+          <div className="sub">{KIND_LABEL[bot.kind]}</div>
+        </div>
+        <span className={`pill ${bot.status}`}>{STATUS_LABEL[bot.status]}</span>
+      </div>
+      {bot.error && <p className="err">{bot.error}</p>}
+      <label>Canal
+        <input value={channel} onChange={(e) => setChannel(e.target.value)}
+          onBlur={() => channel !== bot.channel && void window.api.updateBot(bot.id, { channel })} />
+      </label>
+      {(bot.kind === 'screen' || bot.kind === 'site') && (
+        <label>Também transmitir em (outros canais, separados por vírgula)
+          <input value={extra} placeholder="ex.: Sala 2, Sala 3" onChange={(e) => setExtra(e.target.value)}
+            onBlur={() => {
+              const list = extra.split(',').map((x) => x.trim()).filter(Boolean)
+              if (list.join('\n') !== (bot.extraChannels ?? []).join('\n')) void window.api.updateBot(bot.id, { extraChannels: list })
+            }} />
+        </label>
+      )}
+      {(bot.kind === 'media' || bot.kind === 'screen') && (
+        <label>Volume · {bot.volume}
+          <input type="range" min={0} max={100} value={bot.volume}
+            onChange={(e) => void window.api.updateBot(bot.id, { volume: Number(e.target.value) })} />
+        </label>
+      )}
+      {bot.kind === 'site'
+        ? <SitePanel bot={bot} running={running} />
+        : <Player bot={bot} running={running} placeholder={bot.kind === 'screen' ? 'Link de vídeo/YouTube ou nome' : 'Link do YouTube ou nome da música'} />}
+      <div className="row end">
+        <button className="danger" onClick={() => confirm(`Remover "${bot.name}"?`) && void window.api.removeBot(bot.id)}>Remover</button>
+        {running
+          ? <button onClick={() => void window.api.stopBot(bot.id)}>Desligar</button>
+          : <button className="primary" onClick={() => void window.api.startBot(bot.id)}>Ligar</button>}
+      </div>
+    </section>
+  )
+}
+
+const fmt = (ms: number) => {
+  const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+}
+
+function Progress({ bot }: { bot: BotState }) {
+  const dur = bot.nowPlaying?.durationMs
+  const pos = bot.positionMs ?? 0
+  const [drag, setDrag] = useState<number | null>(null)
+  if (!dur) return bot.positionMs !== undefined ? <div className="sub">{fmt(pos)}</div> : null
+  const shown = drag ?? pos
+  return (
+    <div className="progress">
+      <span className="sub">{fmt(shown)}</span>
+      <input type="range" min={0} max={Math.floor(dur / 1000)} value={Math.floor(shown / 1000)}
+        onChange={(e) => setDrag(Number(e.target.value) * 1000)}
+        onPointerUp={() => { if (drag !== null) void window.api.seekBot(bot.id, drag); setDrag(null) }}
+        onKeyUp={() => { if (drag !== null) void window.api.seekBot(bot.id, drag); setDrag(null) }} />
+      <span className="sub">{fmt(dur)}</span>
+    </div>
+  )
+}
+
+function Player({ bot, running, placeholder }: { bot: BotState; running: boolean; placeholder: string }) {
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const add = async (value: string) => {
+    if (!value.trim()) return
+    setBusy(true); setError('')
+    try { await window.api.playBot(bot.id, value) ; setInput('') }
+    catch (e) { setError((e as Error).message.replace(/^Error invoking remote method '.*?': Error: /, '')) }
+    finally { setBusy(false) }
+  }
+  const pick = async () => { for (const f of await window.api.pickAudio()) await add(f) }
+  return (
+    <div className="player">
+      <div className="now">{bot.nowPlaying ? `${bot.paused ? '⏸ ' : '▶ '}${bot.nowPlaying.title}${bot.nowPlaying.artist ? ' — ' + bot.nowPlaying.artist : ''}` : 'Nada tocando'}</div>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); void add(input) }}>
+        <input className="grow" value={input} disabled={!running || busy} onChange={(e) => setInput(e.target.value)}
+          placeholder={running ? placeholder : 'Ligue o bot para tocar'} />
+        <button type="submit" className="primary" disabled={!running || busy || !input.trim()}>{busy ? '…' : 'Tocar'}</button>
+        <button type="button" disabled={!running || busy} title="Escolher arquivo" onClick={() => void pick()}>📁</button>
+      </form>
+      {error && <p className="err">{error}</p>}
+      {bot.kind === 'screen' && bot.nowPlaying && <Progress bot={bot} />}
+      <div className="row">
+        {bot.kind === 'screen' && <button disabled={!bot.nowPlaying} title="Voltar 10 s" onClick={() => void window.api.seekBot(bot.id, (bot.positionMs ?? 0) - 10000)}>⏪</button>}
+        <button disabled={!bot.nowPlaying} title={bot.paused ? 'Continuar' : 'Pausar'}
+          onClick={() => void (bot.paused ? window.api.resumeBot(bot.id) : window.api.pauseBot(bot.id))}>{bot.paused ? '▶' : '⏸'}</button>
+        {bot.kind === 'screen' && <button disabled={!bot.nowPlaying} title="Avançar 10 s" onClick={() => void window.api.seekBot(bot.id, (bot.positionMs ?? 0) + 10000)}>⏩</button>}
+        <button disabled={!bot.nowPlaying} title="Pular para o próximo" onClick={() => void window.api.skipBot(bot.id)}>⏭</button>
+        <button disabled={!bot.nowPlaying && bot.queue.length === 0} title="Parar e limpar a fila" onClick={() => void window.api.clearQueue(bot.id)}>⏹</button>
+        <span className="sub">{bot.queue.length} na fila</span>
+      </div>
+      {bot.queue.length > 0 && (
+        <ol className="queue">
+          {bot.queue.map((t, i) => (
+            <li key={i}><span>{t.title}</span><button title="Remover da fila" onClick={() => void window.api.removeFromQueue(bot.id, i)}>✕</button></li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+function SitePanel({ bot, running }: { bot: BotState; running: boolean }) {
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const open = async () => {
+    setBusy(true); setError('')
+    try { await window.api.playBot(bot.id, url) }
+    catch (e) { setError((e as Error).message.replace(/^Error invoking remote method '.*?': Error: /, '')) }
+    finally { setBusy(false) }
+  }
+  const act = (a: 'reload' | 'back' | 'up' | 'down') => void window.api.siteControl(bot.id, a)
+  const live = !!bot.nowPlaying
+  return (
+    <div className="player">
+      <div className="now">{live ? `🌐 ${bot.nowPlaying!.title}` : 'Nenhum site aberto'}</div>
+      {live && bot.nowPlaying!.artist && <div className="sub">{bot.nowPlaying!.artist}</div>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); void open() }}>
+        <input className="grow" value={url} disabled={!running || busy} onChange={(e) => setUrl(e.target.value)}
+          placeholder={running ? 'Endereço do site (ex.: youtube.com)' : 'Ligue o bot para abrir um site'} />
+        <button type="submit" className="primary" disabled={!running || busy || !url.trim()}>{busy ? '…' : 'Abrir'}</button>
+      </form>
+      {error && <p className="err">{error}</p>}
+      <div className="row">
+        <button disabled={!live} title="Voltar" onClick={() => act('back')}>◀</button>
+        <button disabled={!live} title="Recarregar" onClick={() => act('reload')}>⟳</button>
+        <button disabled={!live} title="Rolar para cima" onClick={() => act('up')}>▲</button>
+        <button disabled={!live} title="Rolar para baixo" onClick={() => act('down')}>▼</button>
+        <button disabled={!live} title="Parar transmissão" onClick={() => void window.api.clearQueue(bot.id)}>⏹</button>
+      </div>
+    </div>
+  )
+}
+
+function Logs({ logs, bots }: { logs: LogLine[]; bots: BotState[] }) {
+  const name = (id: string | null) => bots.find((b) => b.id === id)?.name ?? 'app'
+  return (
+    <footer>
+      <div className="log-title">Logs</div>
+      <div className="logs">
+        {[...logs].reverse().map((l, i) => (
+          <div key={i} className={`log ${l.level}`}>
+            <time>{new Date(l.ts).toLocaleTimeString()}</time> <b>{name(l.botId)}</b> {l.message}
+          </div>
+        ))}
+      </div>
+    </footer>
+  )
+}
+
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div className={wide ? 'modal wide' : 'modal'} onMouseDown={(e) => e.stopPropagation()}>
+        <h2>{title}</h2>{children}
+      </div>
+    </div>
+  )
+}
+
+function NewBot({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState<BotKind>('media')
+  const [channel, setChannel] = useState('')
+  const [error, setError] = useState('')
+  const submit = async () => {
+    try { await window.api.createBot({ name: name.trim(), kind, channel: channel.trim() }); onClose() }
+    catch (e) { setError((e as Error).message.replace(/^Error invoking remote method '.*?': Error: /, '')) }
+  }
+  return (
+    <Modal title="Novo bot" onClose={onClose}>
+      <label>Nome (aparece no TeamSpeak)<input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>Tipo
+        <select value={kind} onChange={(e) => setKind(e.target.value as BotKind)}>
+          {(Object.keys(KIND_LABEL) as BotKind[]).map((k) => (
+            <option key={k} value={k}>{KIND_LABEL[k]}</option>
+          ))}
+        </select>
+      </label>
+      <label>Canal<input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="Ex.: Música" /></label>
+      {error && <p className="err">{error}</p>}
+      <div className="row end">
+        <button onClick={onClose}>Cancelar</button>
+        <button className="primary" disabled={!name.trim()} onClick={() => void submit()}>Criar</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Lista de comandos de chat para consulta. */
+function Commands({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Comandos de chat" onClose={onClose} wide>
+      <p className="sub">Escreva no chat do canal (ou em mensagem privada para o bot). O bot de site não tem comandos: é controlado só pelo painel. Em “Usuários” você define quem pode usar cada grupo.</p>
+      <table className="users">
+        <thead><tr><th>Comando</th><th>O que faz</th><th>Permissão</th><th>Bot</th></tr></thead>
+        <tbody>
+          {COMMANDS.map((c) => (
+            <tr key={c.usage}>
+              <td><code>{c.usage}</code>{c.aliases && <div className="sub">também: {c.aliases}</div>}</td>
+              <td>{c.desc}</td>
+              <td className="sub">{PERM_LABEL[c.perm]}</td>
+              <td className="sub">{c.bots}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row end"><button onClick={onClose}>Fechar</button></div>
+    </Modal>
+  )
+}
+
+function PermBoxes({ perms, onChange, dim }: { perms: Perm[]; onChange: (p: Perm[]) => void; dim?: boolean }) {
+  return (
+    <>
+      {ALL_PERMS.map((p) => (
+        <td key={p} className="c">
+          <input type="checkbox" className={dim ? 'dim' : ''} checked={perms.includes(p)}
+            onChange={() => onChange(perms.includes(p) ? perms.filter((x) => x !== p) : [...perms, p])} />
+        </td>
+      ))}
+    </>
+  )
+}
+
+/** Quem está conectado agora e o que cada um pode fazer pelos comandos de chat (!play, !skip…). */
+function Users({ settings, onSave, onClose }: { settings: AppSettings; onSave: (s: AppSettings) => void; onClose: () => void }) {
+  const [online, setOnline] = useState<ConnectedUser[]>([])
+  const [hasBot, setHasBot] = useState(true)
+  useEffect(() => {
+    const load = () => void window.api.listUsers().then((u) => { setOnline(u); setHasBot(true) }).catch(() => setHasBot(false))
+    load()
+    const t = setInterval(load, 3000)
+    return () => clearInterval(t)
+  }, [])
+
+  const rule = (uid: string) => settings.users.find((u) => u.uid === uid)
+  const setRule = (uid: string, name: string, perms: Perm[] | null) => {
+    const rest = settings.users.filter((u) => u.uid !== uid)
+    onSave({ ...settings, users: perms ? [...rest, { uid, name, perms }] : rest })
+  }
+  const rows = [
+    ...online.map((u) => ({ uid: u.uid, name: u.name, channel: u.channel, here: true })),
+    ...settings.users.filter((r) => !online.some((u) => u.uid === r.uid)).map((r) => ({ uid: r.uid, name: r.name, channel: '', here: false }))
+  ]
+
+  return (
+    <Modal title="Usuários e permissões" onClose={onClose} wide>
+      <p className="sub">Vale para os comandos digitados no chat. O painel do app sempre pode tudo. Marque ou desmarque para criar uma regra para a pessoa; “Padrão” volta a usar a regra geral.</p>
+      <table className="users">
+        <thead>
+          <tr><th>Usuário</th>{ALL_PERMS.map((p) => <th key={p} className="c">{PERM_LABEL[p]}</th>)}<th /></tr>
+        </thead>
+        <tbody>
+          <tr className="default">
+            <td><strong>Todos os outros</strong><div className="sub">regra padrão</div></td>
+            <PermBoxes perms={settings.defaultPerms} onChange={(p) => onSave({ ...settings, defaultPerms: p })} />
+            <td />
+          </tr>
+          {rows.map((r) => {
+            const rl = rule(r.uid)
+            return (
+              <tr key={r.uid} className={r.here ? '' : 'off'}>
+                <td><strong>{r.name}</strong><div className="sub">{r.here ? `em “${r.channel}”` : 'offline'}</div></td>
+                <PermBoxes perms={rl ? rl.perms : settings.defaultPerms} dim={!rl} onChange={(p) => setRule(r.uid, r.name, p)} />
+                <td>{rl && <button onClick={() => setRule(r.uid, r.name, null)}>Padrão</button>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {rows.length === 0 && <p className="sub">{hasBot ? 'Ninguém além dos bots conectado agora.' : 'Ligue um bot para ver quem está conectado.'}</p>}
+      <div className="row end"><button onClick={onClose}>Fechar</button></div>
+    </Modal>
+  )
+}
+
+function Settings({ value, onSave, onClose }: { value: AppSettings; onSave: (s: AppSettings) => void; onClose: () => void }) {
+  const [s, setS] = useState(value)
+  return (
+    <Modal title="Servidor TeamSpeak 6" onClose={onClose}>
+      <label>Endereço<input value={s.serverHost} onChange={(e) => setS({ ...s, serverHost: e.target.value })} placeholder="meuservidor.com" /></label>
+      <label>Porta de voz<input type="number" value={s.serverPort} onChange={(e) => setS({ ...s, serverPort: Number(e.target.value) })} /></label>
+      <label>Senha do servidor (se houver)<input type="password" value={s.serverPassword} onChange={(e) => setS({ ...s, serverPassword: e.target.value })} /></label>
+      <div className="row end">
+        <button onClick={onClose}>Cancelar</button>
+        <button className="primary" onClick={() => { onSave(s); onClose() }}>Salvar</button>
+      </div>
+    </Modal>
+  )
+}

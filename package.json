@@ -1,0 +1,80 @@
+{
+  "name": "ts6-bots",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Painel de desktop para controlar bots de TeamSpeak 6 (música, vídeo e site em compartilhamento de tela) sem precisar de WebQuery",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "dist": "npm run build && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "@honeybbq/teamspeak": "^1.0.0-beta.34",
+    "opusscript": "^0.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "author": "MatheusTeodoroo",
+  "license": "MIT",
+  "homepage": "https://github.com/MatheusTeodoroo/ts6-bots-dashboard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MatheusTeodoroo/ts6-bots-dashboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MatheusTeodoroo/ts6-bots-dashboard/issues"
+  },
+  "keywords": [
+    "teamspeak",
+    "teamspeak6",
+    "ts6",
+    "bot",
+    "music-bot",
+    "screen-share",
+    "electron",
+    "typescript"
+  ],
+  "build": {
+    "appId": "io.github.matheusteodoroo.ts6botsdashboard",
+    "productName": "TS6 Bots Dashboard",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "TS6-Bots-Dashboard-Setup-${version}.exe",
+      "shortcutName": "TS6 Bots Dashboard"
+    }
+  }
+}

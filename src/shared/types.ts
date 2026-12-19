@@ -1,0 +1,96 @@
+export type BotKind = 'media' | 'screen' | 'site'
+export type BotStatus = 'stopped' | 'connecting' | 'online' | 'error'
+
+export interface BotConfig {
+  id: string
+  name: string
+  kind: BotKind
+  /** Canal (nome ou id) em que o bot deve ficar. */
+  channel: string
+  /** 0-100 */
+  volume: number
+  /** Só bots de tela: outros canais em que o bot também entra e transmite a mesma tela. */
+  extraChannels?: string[]
+}
+
+export interface TrackInfo {
+  title: string
+  artist?: string
+  durationMs?: number
+}
+
+export interface BotState extends BotConfig {
+  status: BotStatus
+  error?: string
+  nowPlaying?: TrackInfo
+  paused?: boolean
+  /** Posição atual da transmissão de vídeo, em ms. */
+  positionMs?: number
+  queue: TrackInfo[]
+}
+
+export interface LogLine {
+  ts: number
+  botId: string | null
+  level: 'info' | 'warn' | 'error'
+  message: string
+}
+
+/** O que um usuário pode fazer pelo chat. O painel do app sempre pode tudo. */
+export type Perm = 'play' | 'control' | 'volume' | 'seek' | 'info'
+export const PERM_LABEL: Record<Perm, string> = {
+  play: 'Tocar', control: 'Pausar/pular/parar', volume: 'Volume', seek: 'Avançar/voltar', info: 'Ver fila/tocando'
+}
+export const ALL_PERMS = Object.keys(PERM_LABEL) as Perm[]
+
+export interface UserRule { uid: string; name: string; perms: Perm[] }
+
+/** Alguém conectado ao servidor agora (visto pelos bots). */
+export interface ConnectedUser { uid: string; name: string; channel: string }
+
+export interface AppSettings {
+  serverHost: string
+  serverPort: number
+  serverPassword: string
+  /** Permissões de quem não tem regra própria. */
+  defaultPerms: Perm[]
+  users: UserRule[]
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  serverHost: '',
+  serverPort: 9987,
+  serverPassword: '',
+  defaultPerms: ['play', 'control', 'volume', 'seek', 'info'],
+  users: []
+}
+
+export const KIND_LABEL: Record<BotKind, string> = {
+  media: 'Música · YouTube/arquivos',
+  screen: 'Tela · vídeo/arquivo/link',
+  site: 'Tela · site'
+}
+
+export interface Api {
+  listBots(): Promise<BotState[]>
+  createBot(input: Pick<BotConfig, 'name' | 'kind' | 'channel'>): Promise<BotState>
+  updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels'>>): Promise<void>
+  removeBot(id: string): Promise<void>
+  startBot(id: string): Promise<void>
+  stopBot(id: string): Promise<void>
+  pauseBot(id: string): Promise<void>
+  resumeBot(id: string): Promise<void>
+  skipBot(id: string): Promise<void>
+  seekBot(id: string, positionMs: number): Promise<void>
+  siteControl(id: string, action: 'reload' | 'back' | 'up' | 'down'): Promise<void>
+  playBot(id: string, input: string): Promise<void>
+  removeFromQueue(id: string, index: number): Promise<void>
+  clearQueue(id: string): Promise<void>
+  pickAudio(): Promise<string[]>
+  getSettings(): Promise<AppSettings>
+  saveSettings(s: AppSettings): Promise<void>
+  listUsers(): Promise<ConnectedUser[]>
+  getLogs(): Promise<LogLine[]>
+  onBots(cb: (bots: BotState[]) => void): () => void
+  onLog(cb: (line: LogLine) => void): () => void
+}

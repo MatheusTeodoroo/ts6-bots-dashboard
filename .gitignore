@@ -1,0 +1,9 @@
+node_modules
+out
+dist
+*.log
+release
+*.exe
+.env
+state.json
+identities
