@@ -1,6 +1,6 @@
 {
   "name": "ts6-bots",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Painel de desktop para controlar bots de TeamSpeak 6 (música, vídeo e site em compartilhamento de tela) sem precisar de WebQuery",
   "main": "./out/main/index.js",
