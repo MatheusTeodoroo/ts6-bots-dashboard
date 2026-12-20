@@ -1,4 +1,6 @@
-export type BotKind = 'media' | 'screen' | 'site'
+import type { AdminMethodName, AdminMethods } from './admin'
+
+export type BotKind = 'media' | 'screen' | 'site' | 'admin'
 export type BotStatus = 'stopped' | 'connecting' | 'online' | 'error'
 
 export interface BotConfig {
@@ -86,10 +88,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const KIND_LABEL: Record<BotKind, string> = {
   media: 'Música · YouTube/arquivos',
   screen: 'Tela · vídeo/arquivo/link',
-  site: 'Tela · site'
+  site: 'Tela · site',
+  admin: 'Administração · canais e cargos'
 }
 
 export interface Api {
+  /** Ações do bot Admin (aba Servidor). Só funciona com o bot Admin ligado. */
+  admin<M extends AdminMethodName>(method: M, ...args: Parameters<AdminMethods[M]>): ReturnType<AdminMethods[M]>
   listBots(): Promise<BotState[]>
   createBot(input: Pick<BotConfig, 'name' | 'kind' | 'channel'>): Promise<BotState>
   updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs'>>): Promise<void>

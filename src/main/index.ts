@@ -38,6 +38,7 @@ function createTray(): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle('admin:call', (_e, method, args) => manager.admin(method, args ?? []))
   ipcMain.handle('bots:lyrics', (_e, id, q) => manager.lyricsSearch(id, q))
   ipcMain.handle('bots:seek', (_e, id, ms) => manager.seek(id, ms))
   ipcMain.handle('bots:site', (_e, id, action) => manager.siteControl(id, action))

@@ -15,6 +15,7 @@ const api: Api = {
   removeFromQueue: (id, i) => ipcRenderer.invoke('bots:removeFromQueue', id, i),
   clearQueue: (id) => ipcRenderer.invoke('bots:clearQueue', id),
   pickAudio: () => ipcRenderer.invoke('dialog:pickAudio'),
+  admin: ((method: string, ...args: unknown[]) => ipcRenderer.invoke('admin:call', method, args)) as Api['admin'],
   lyricsSearch: (id, q) => ipcRenderer.invoke('bots:lyrics', id, q),
   seekBot: (id, ms) => ipcRenderer.invoke('bots:seek', id, ms),
   siteControl: (id, action) => ipcRenderer.invoke('bots:site', id, action),

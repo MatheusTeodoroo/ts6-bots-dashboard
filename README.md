@@ -81,6 +81,12 @@ artista da faixa são enviados. A letra aparece:
 Quando a LRCLIB só tem texto sem tempo por linha, a letra rola de forma aproximada e o app avisa “sem sincronia”. Nem toda música tem letra lá.
 Se o bot achar a música errada, use `!lyrics artista - música` ou a caixa de busca do painel.
 
+## Administração do servidor (aba "Servidor")
+
+Um bot do tipo **Admin** entra no servidor sem voz e executa, a pedido do painel, tarefas chatas de fazer no TeamSpeak: criar, renomear, mover (arrastando) e apagar canais, editar tópico, limite, senha e permissões, salvar **modelos** de canais (com subcanais) e recriá-los, criar/copiar cargos e editar as permissões deles (lista em português, com busca por todas), dar e tirar cargos de quem está online ou já entrou, e ver o **histórico** das ações.
+
+Configuração única: no TeamSpeak crie um cargo de servidor "Bot Admin", marque as permissões listadas na própria aba e coloque o bot nele (a aba mostra o UID). O bot só consegue o que esse cargo permite, nada é feito por comandos de chat, e só fica com poder enquanto estiver ligado. Use um cargo mínimo e dedicado.
+
 ## Compartilhamento de tela: como funciona
 
 Os bots usam a biblioteca [`@honeybbq/teamspeak`](https://github.com/honeybbq/teamspeak-js), que fala o protocolo do TS6 em TypeScript

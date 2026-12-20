@@ -10,6 +10,8 @@ import type { BotDriver, DriverContext } from './driver'
 import { PlaceholderDriver } from './placeholderDriver'
 import { MediaDriver } from './mediaDriver'
 import { ScreenDriver } from './screenDriver'
+import { AdminDriver } from '../admin/adminDriver'
+import { ADMIN_METHODS, type AdminMethodName } from '@shared/admin'
 import type { MediaHost } from '../media/host'
 
 interface Persisted { settings: AppSettings; bots: BotConfig[] }
@@ -78,6 +80,7 @@ export class BotManager extends EventEmitter {
   }
 
   create(input: Pick<BotConfig, 'name' | 'kind' | 'channel'>): BotState {
+    if (input.kind === 'admin' && [...this.bots.values()].some((b) => b.kind === 'admin')) throw new Error('Já existe um bot Admin.')
     const bot: BotState = { id: randomUUID(), volume: 50, ...input, status: 'stopped', queue: [] }
     this.bots.set(bot.id, bot)
     this.save(); this.changed()
@@ -165,11 +168,21 @@ export class BotManager extends EventEmitter {
 
   async stopAll(): Promise<void> { await Promise.all([...this.bots.keys()].map((id) => this.stop(id))) }
 
+  /** Ações da aba Servidor: só métodos conhecidos, e só com o bot Admin ligado. */
+  async admin(method: string, args: unknown[]): Promise<unknown> {
+    if (!ADMIN_METHODS.includes(method as AdminMethodName)) throw new Error(`Ação desconhecida: ${method}`)
+    const d = [...this.drivers.values()].find((x): x is AdminDriver => x instanceof AdminDriver)
+    if (!d) throw new Error('Ligue o bot Admin para usar a aba Servidor.')
+    const fn = d.api[method as AdminMethodName] as (...a: unknown[]) => Promise<unknown>
+    return fn(...args)
+  }
+
   /** Ponto de extensão: escolhe o driver certo por tipo de bot. */
   private createDriver(ctx: DriverContext): BotDriver {
     if (ctx.config.kind === 'media') return new MediaDriver(ctx)
     if (ctx.config.kind === 'screen') return new ScreenDriver(ctx, 'video')
     if (ctx.config.kind === 'site') return new ScreenDriver(ctx, 'site')
+    if (ctx.config.kind === 'admin') return new AdminDriver(ctx)
     return new PlaceholderDriver(ctx)
   }
 

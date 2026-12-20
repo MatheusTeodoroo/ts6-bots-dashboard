@@ -40,3 +40,33 @@ footer { flex: none; height: 200px; border-top: 1px solid var(--line); display: 
 .modal.wide { width: 760px; max-width: 95vw; max-height: 85vh; overflow: auto; }
 .users { width: 100%; border-collapse: collapse; font-size: 13px; } .users th { text-align: left; font-weight: 500; color: var(--mute); font-size: 11px; padding: 4px 6px; } .users td { padding: 6px; border-top: 1px solid var(--line); } .users .c { text-align: center; } .users tr.default td { background: #1b2030; } .users tr.off { opacity: .6; } .users input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; padding: 0; } .users input.dim { opacity: .5; }
 .modal { width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ---- aba Servidor ---- */
+.tabs { display: inline-flex; gap: 4px; margin-left: 16px; }
+.tabs button, .subtabs button { background: transparent; border: 1px solid transparent; color: var(--muted, #9aa0aa); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.tabs button.on, .subtabs button.on { background: var(--panel2, #232831); color: inherit; border-color: var(--line); }
+.srv { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.subtabs { display: flex; gap: 4px; align-items: center; }
+.subtabs .grow { flex: 1; }
+.split { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; min-height: 0; flex: 1; }
+.pane { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; padding-right: 4px; }
+.tree { display: flex; flex-direction: column; gap: 2px; }
+.kids { margin-left: 16px; border-left: 1px solid var(--line); padding-left: 6px; }
+.node { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.node:hover { background: var(--panel2, #232831); }
+.node.on { background: var(--panel2, #232831); outline: 1px solid var(--line); }
+.rootdrop { padding: 10px 8px; border: 1px dashed var(--line); border-radius: 6px; margin-top: 6px; cursor: pointer; }
+.editor { display: flex; flex-direction: column; gap: 8px; }
+.perms { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.perm-group { margin-top: 6px; }
+.perm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.perm-row input.num { width: 70px; text-align: right; }
+.guide { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+.guide-wrap summary { cursor: pointer; margin-bottom: 6px; }
+.perm-list { max-height: 220px; overflow: auto; background: var(--panel2, #232831); padding: 8px; border-radius: 6px; }
+.uid { word-break: break-all; }
+.row.between { justify-content: space-between; }
+.check { display: flex; align-items: center; gap: 8px; flex-direction: row; }
+button.danger { background: #7a2a2a; border-color: #a33; color: #fff; }
+.preset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.preset summary { cursor: pointer; }

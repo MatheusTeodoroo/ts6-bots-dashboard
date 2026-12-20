@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ServerTab } from './Admin'
 import { COMMANDS } from '@shared/commands'
 import { currentLine } from '@shared/lyrics'
 import { ALL_PERMS, KIND_LABEL, PERM_LABEL, type AppSettings, type BotKind, type BotState, type ConnectedUser, type LogLine, type Perm } from '@shared/types'
@@ -9,6 +10,7 @@ export function App() {
   const [bots, setBots] = useState<BotState[]>([])
   const [logs, setLogs] = useState<LogLine[]>([])
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [view, setView] = useState<'bots' | 'server'>('bots')
   const [dialog, setDialog] = useState<'new' | 'settings' | 'users' | 'help' | null>(null)
 
   useEffect(() => {
@@ -28,6 +30,10 @@ export function App() {
       <header>
         <div>
           <h1>TS6 Bots</h1>
+          <div className="tabs">
+            <button className={view === 'bots' ? 'on' : ''} onClick={() => setView('bots')}>Bots</button>
+            <button className={view === 'server' ? 'on' : ''} onClick={() => setView('server')}>Servidor</button>
+          </div>
           <span className="sub">{online} de {bots.length} online · {settings?.serverHost ? `${settings.serverHost}:${settings.serverPort}` : 'servidor não configurado'}</span>
         </div>
         <div className="row">
@@ -41,12 +47,14 @@ export function App() {
       {noServer && <div className="notice">Configure o endereço do seu servidor TS6 em “Servidor” para poder ligar os bots.</div>}
 
       <main>
+        {view === 'server' ? <ServerTab bots={bots} /> : <>
         {bots.length === 0 && <p className="empty">Nenhum bot ainda. Crie o primeiro em “+ Novo bot”.</p>}
         <div className="grid">{bots.map((b) => <BotCard key={b.id} bot={b} />)}</div>
+        </>}
       </main>
 
       <Logs logs={logs} bots={bots} />
-      {dialog === 'new' && <NewBot onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewBot hasAdmin={bots.some((b) => b.kind === 'admin')} onClose={() => setDialog(null)} />}
       {dialog === 'help' && <Commands onClose={() => setDialog(null)} />}
       {dialog === 'users' && settings && (
         <Users settings={settings} onClose={() => setDialog(null)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s) }} />
@@ -92,7 +100,9 @@ function BotCard({ bot }: { bot: BotState }) {
         </label>
       )}
       {bot.kind === 'media' && <LyricsBox bot={bot} />}
-      {bot.kind === 'site'
+      {bot.kind === 'admin'
+        ? <p className="sub">Use a aba <strong>Servidor</strong> para administrar canais, cargos e pessoas.</p>
+        : bot.kind === 'site'
         ? <SitePanel bot={bot} running={running} />
         : <Player bot={bot} running={running} placeholder={bot.kind === 'screen' ? 'Link de vídeo/YouTube ou nome' : 'Link do YouTube ou nome da música'} />}
       <div className="row end">
@@ -302,7 +312,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   )
 }
 
-function NewBot({ onClose }: { onClose: () => void }) {
+function NewBot({ onClose, hasAdmin }: { onClose: () => void; hasAdmin: boolean }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<BotKind>('media')
   const [channel, setChannel] = useState('')
@@ -317,7 +327,7 @@ function NewBot({ onClose }: { onClose: () => void }) {
       <label>Tipo
         <select value={kind} onChange={(e) => setKind(e.target.value as BotKind)}>
           {(Object.keys(KIND_LABEL) as BotKind[]).map((k) => (
-            <option key={k} value={k}>{KIND_LABEL[k]}</option>
+            <option key={k} value={k} disabled={k === 'admin' && hasAdmin}>{KIND_LABEL[k]}{k === 'admin' && hasAdmin ? ' (já existe)' : ''}</option>
           ))}
         </select>
       </label>
