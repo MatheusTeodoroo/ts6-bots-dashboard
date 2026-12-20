@@ -11,12 +11,29 @@ export interface BotConfig {
   volume: number
   /** Só bots de tela: outros canais em que o bot também entra e transmite a mesma tela. */
   extraChannels?: string[]
+  /** Só bot de música: transmite a letra sincronizada no compartilhamento de tela. */
+  lyricsScreen?: boolean
+  /** Só bot de música: ajuste de sincronia da letra, em ms (positivo = letra adiantada). */
+  lyricsOffsetMs?: number
 }
 
 export interface TrackInfo {
   title: string
   artist?: string
   durationMs?: number
+}
+
+export interface LyricLine { t: number; text: string }
+
+/** A letra da faixa atual, como o painel e a tela a enxergam. */
+export interface LyricsView {
+  status: 'loading' | 'none' | 'instrumental' | 'ready'
+  title?: string
+  artist?: string
+  /** false = a LRCLIB só tem texto simples; os tempos são estimados pela duração. */
+  synced?: boolean
+  lines?: LyricLine[]
+  manual?: boolean
 }
 
 export interface BotState extends BotConfig {
@@ -26,6 +43,7 @@ export interface BotState extends BotConfig {
   paused?: boolean
   /** Posição atual da transmissão de vídeo, em ms. */
   positionMs?: number
+  lyrics?: LyricsView
   queue: TrackInfo[]
 }
 
@@ -74,7 +92,7 @@ export const KIND_LABEL: Record<BotKind, string> = {
 export interface Api {
   listBots(): Promise<BotState[]>
   createBot(input: Pick<BotConfig, 'name' | 'kind' | 'channel'>): Promise<BotState>
-  updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels'>>): Promise<void>
+  updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs'>>): Promise<void>
   removeBot(id: string): Promise<void>
   startBot(id: string): Promise<void>
   stopBot(id: string): Promise<void>
@@ -82,6 +100,8 @@ export interface Api {
   resumeBot(id: string): Promise<void>
   skipBot(id: string): Promise<void>
   seekBot(id: string, positionMs: number): Promise<void>
+  /** Busca outra letra ("artista - música") para a faixa atual. Devolve o título encontrado. */
+  lyricsSearch(id: string, query: string): Promise<string>
   siteControl(id: string, action: 'reload' | 'back' | 'up' | 'down'): Promise<void>
   playBot(id: string, input: string): Promise<void>
   removeFromQueue(id: string, index: number): Promise<void>

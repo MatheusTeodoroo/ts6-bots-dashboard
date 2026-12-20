@@ -1,4 +1,4 @@
-import type { AppSettings, BotConfig, BotState, ConnectedUser } from '@shared/types'
+import type { AppSettings, BotConfig, BotState, ConnectedUser, LyricsView } from '@shared/types'
 import type { MediaHost } from '../media/host'
 
 /** Contexto que cada driver recebe: conexão com o servidor + callbacks de estado. */
@@ -12,10 +12,12 @@ export interface DriverContext {
   /** Janela escondida de WebRTC + servidor local de mídia. */
   media: MediaHost
   log(level: 'info' | 'warn' | 'error', message: string): void
+  /** Altera e grava a configuração do bot (ex.: letras na tela, ajuste de sincronia). */
+  updateConfig(patch: Partial<BotConfig>): void
   setOnline(): void
   setError(message: string): void
   /** Atualiza o que o painel mostra (tocando agora, fila, pausa). */
-  setState(patch: Partial<Pick<BotState, 'nowPlaying' | 'paused' | 'queue' | 'positionMs'>>): void
+  setState(patch: Partial<Pick<BotState, 'nowPlaying' | 'paused' | 'queue' | 'positionMs' | 'lyrics'>>): void
 }
 
 /**
@@ -39,6 +41,10 @@ export interface BotDriver {
   listUsers?(): { users: ConnectedUser[]; selfUids: string[] }
   /** Bots de tela: troca a lista de canais extras. */
   setExtraChannels?(channels: string[]): Promise<void>
+  /** Chamado depois que o painel muda opções do bot (ex.: letras na tela). */
+  onConfig?(patch: Partial<BotConfig>): void
+  /** Troca a letra da faixa atual por outra encontrada na busca; devolve o título achado. */
+  lyricsSearch?(query: string): Promise<string>
   reload?(): void
   back?(): void
   scroll?(dy: number): void

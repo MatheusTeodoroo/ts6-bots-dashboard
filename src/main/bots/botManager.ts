@@ -41,7 +41,7 @@ export class BotManager extends EventEmitter {
   private save(): void {
     const data: Persisted = {
       settings: this.settings,
-      bots: [...this.bots.values()].map(({ id, name, kind, channel, volume, extraChannels }) => ({ id, name, kind, channel, volume, extraChannels }))
+      bots: [...this.bots.values()].map(({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs }) => ({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs }))
     }
     mkdirSync(dirname(this.file), { recursive: true })
     writeFileSync(this.file, JSON.stringify(data, null, 2))
@@ -84,7 +84,7 @@ export class BotManager extends EventEmitter {
     return bot
   }
 
-  update(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels'>>): void {
+  update(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs'>>): void {
     const bot = this.mustGet(id)
     Object.assign(bot, patch)
     this.save(); this.changed()
@@ -92,6 +92,7 @@ export class BotManager extends EventEmitter {
     if (d && patch.channel !== undefined) void d.moveToChannel(patch.channel)
     if (d && patch.volume !== undefined) void d.setVolume(patch.volume)
     if (d && patch.extraChannels !== undefined) void d.setExtraChannels?.(patch.extraChannels)
+    d?.onConfig?.(patch)
   }
 
   async remove(id: string): Promise<void> {
@@ -116,6 +117,7 @@ export class BotManager extends EventEmitter {
       media: this.media,
       setState: (patch) => { Object.assign(bot, patch); this.changed() },
       log: (level, message) => this.log(id, level, message),
+      updateConfig: (patch) => this.update(id, patch),
       setOnline: () => { bot.status = 'online'; this.changed(); this.log(id, 'info', 'Bot online') },
       setError: (m) => this.fail(bot, m)
     }
@@ -132,7 +134,7 @@ export class BotManager extends EventEmitter {
     const d = this.drivers.get(id)
     this.drivers.delete(id)
     if (d) await d.stop().catch((e) => this.log(id, 'error', (e as Error).message))
-    bot.status = 'stopped'; bot.error = undefined; bot.nowPlaying = undefined; bot.queue = []; bot.positionMs = undefined
+    bot.status = 'stopped'; bot.error = undefined; bot.nowPlaying = undefined; bot.queue = []; bot.positionMs = undefined; bot.lyrics = undefined
     this.changed()
   }
 
@@ -148,6 +150,11 @@ export class BotManager extends EventEmitter {
   removeFromQueue(id: string, index: number): void { this.drivers.get(id)?.removeFromQueue?.(index) }
   clearQueue(id: string): void { this.drivers.get(id)?.clearQueue?.() }
 
+  async lyricsSearch(id: string, query: string): Promise<string> {
+    const d = this.drivers.get(id)
+    if (!d?.lyricsSearch) throw new Error('Ligue o bot de música antes de buscar a letra.')
+    return d.lyricsSearch(query)
+  }
   seek(id: string, ms: number): void { this.drivers.get(id)?.seek?.(ms) }
   siteControl(id: string, action: 'reload' | 'back' | 'up' | 'down'): void {
     const d = this.drivers.get(id)

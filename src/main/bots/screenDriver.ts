@@ -41,7 +41,8 @@ export class ScreenDriver implements BotDriver {
   private position = 0
   private off: Array<() => void> = []
 
-  constructor(private ctx: DriverContext, private mode: 'video' | 'site') {
+  /** `shared`: usa a conexão que já existe (bot de música) em vez de abrir uma nova. */
+  constructor(private ctx: DriverContext, private mode: 'video' | 'site', private shared?: Ts6Session) {
     this.primary = this.makeLink(-1, '')
   }
 
@@ -49,13 +50,13 @@ export class ScreenDriver implements BotDriver {
   private makeLink(slot: number, channel: string): Link {
     const onChat = (m: ChatMessage) => { if (this.mode === 'video') void this.onChat(m) }
     const session = slot < 0
-      ? new Ts6Session(this.ctx, onChat)
+      ? (this.shared ?? new Ts6Session(this.ctx, onChat))
       : new Ts6Session(this.ctx, onChat, { key: `${this.ctx.config.id}-x${slot}`, nick: `${this.ctx.config.name} ${slot + 2}`, channel })
     return { slot, channel, session }
   }
 
   private async connectLink(link: Link): Promise<void> {
-    await link.session.connect()
+    if (!(link.slot < 0 && this.shared)) await link.session.connect()
     const tag = link.slot < 0 ? '' : `[${link.channel}] `
     link.streams = new Streams(link.session.client)
     if (!link.streams.supported) this.ctx.log('warn', `${tag}Este servidor não anuncia compartilhamento de tela (STREAM_P2P).`)
@@ -67,7 +68,7 @@ export class ScreenDriver implements BotDriver {
     await link.published?.stop().catch(() => undefined)
     link.published = undefined
     link.streams?.dispose(); link.streams = undefined
-    await link.session.disconnect()
+    if (!(link.slot < 0 && this.shared)) await link.session.disconnect()
   }
 
   private get host() { return this.ctx.media }
@@ -90,7 +91,7 @@ export class ScreenDriver implements BotDriver {
     onEvent<{ positionMs: number }>('progress', ({ positionMs }) => { this.position = positionMs; this.ctx.setState({ positionMs }) })
     onEvent<unknown>('ended', () => void this.playNext())
     onEvent<{ message: string }>('error', ({ message }) => { this.ctx.log('error', message); void this.playNext() })
-    this.ctx.setOnline()
+    if (!this.shared) this.ctx.setOnline()
     void this.setExtraChannels(this.ctx.config.extraChannels ?? [])
   }
 
@@ -261,6 +262,25 @@ export class ScreenDriver implements BotDriver {
     if (!/^https?:\/\//i.test(url)) throw new Error('Só endereços http(s) são aceitos')
     new URL(url) // valida
 
+    await this.ensureWindow()
+    await this.win!.loadURL(url).catch((e: Error) => { throw new Error(`Não consegui abrir o site: ${e.message}`) })
+    await this.ensurePublished()
+    this.publishSite()
+    this.ctx.log('info', `Transmitindo o site ${url}`)
+    return url
+  }
+
+  /** Mostra uma página HTML própria do app (ex.: letras) no compartilhamento de tela. */
+  async showPage(html: string): Promise<void> {
+    await this.ensureWindow()
+    await this.win!.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    await this.ensurePublished()
+  }
+
+  /** Roda um script na página transmitida (usado para atualizar a letra). */
+  runInPage(js: string): void { void this.win?.webContents.executeJavaScript(js).catch(() => undefined) }
+
+  private async ensureWindow(): Promise<void> {
     if (!this.win) {
       const win = new BrowserWindow({
         show: false, width: 1280, height: 720,
@@ -277,11 +297,6 @@ export class ScreenDriver implements BotDriver {
       this.win = win
       await this.host.call('setSite', this.id)
     }
-    await this.win.loadURL(url).catch((e: Error) => { throw new Error(`Não consegui abrir o site: ${e.message}`) })
-    await this.ensurePublished()
-    this.publishSite()
-    this.ctx.log('info', `Transmitindo o site ${url}`)
-    return url
   }
 
   private publishSite(): void {

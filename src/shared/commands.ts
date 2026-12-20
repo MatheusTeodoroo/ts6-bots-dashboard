@@ -6,7 +6,7 @@ export interface CommandHelp {
   desc: string
   perm: Perm
   /** Em quais bots existe. */
-  bots: 'música e vídeo' | 'só vídeo'
+  bots: 'música e vídeo' | 'só vídeo' | 'só música'
 }
 
 /** Lista dos comandos de chat, usada na tela "Comandos" do app e no README. */
@@ -19,6 +19,10 @@ export const COMMANDS: CommandHelp[] = [
   { usage: '!vol <0-100>', aliases: '!volume', desc: 'Muda o volume', perm: 'volume', bots: 'música e vídeo' },
   { usage: '!np', desc: 'Mostra o que está tocando (e o tempo, no vídeo)', perm: 'info', bots: 'música e vídeo' },
   { usage: '!queue', aliases: '!q', desc: 'Mostra a fila', perm: 'info', bots: 'música e vídeo' },
+  { usage: '!lyrics', aliases: '!letra', desc: 'Mostra no chat o trecho da letra que está sendo cantado agora', perm: 'info', bots: 'só música' },
+  { usage: '!lyrics screen', desc: 'Liga/desliga a letra sincronizada no compartilhamento de tela', perm: 'control', bots: 'só música' },
+  { usage: '!lyrics +0.5 | -0.5', desc: 'Ajusta a sincronia da letra (+ adianta, − atrasa; máximo 3 s)', perm: 'control', bots: 'só música' },
+  { usage: '!lyrics <artista - música>', desc: 'Troca a letra da música atual por outra encontrada na busca', perm: 'control', bots: 'só música' },
   { usage: '!seek <tempo>', aliases: '!goto', desc: 'Vai para um ponto do vídeo: !seek 1:30, !seek 90, !seek +30 ou !seek -30', perm: 'seek', bots: 'só vídeo' },
   { usage: '!ff [segundos]', desc: 'Avança (10 s se não disser quanto)', perm: 'seek', bots: 'só vídeo' },
   { usage: '!rw [segundos]', desc: 'Volta (10 s se não disser quanto)', perm: 'seek', bots: 'só vídeo' }

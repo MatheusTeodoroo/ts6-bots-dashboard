@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { COMMANDS } from '@shared/commands'
+import { currentLine } from '@shared/lyrics'
 import { ALL_PERMS, KIND_LABEL, PERM_LABEL, type AppSettings, type BotKind, type BotState, type ConnectedUser, type LogLine, type Perm } from '@shared/types'
 
 const STATUS_LABEL = { stopped: 'Parado', connecting: 'Conectando…', online: 'Online', error: 'Erro' } as const
@@ -90,6 +91,7 @@ function BotCard({ bot }: { bot: BotState }) {
             onChange={(e) => void window.api.updateBot(bot.id, { volume: Number(e.target.value) })} />
         </label>
       )}
+      {bot.kind === 'media' && <LyricsBox bot={bot} />}
       {bot.kind === 'site'
         ? <SitePanel bot={bot} running={running} />
         : <Player bot={bot} running={running} placeholder={bot.kind === 'screen' ? 'Link de vídeo/YouTube ou nome' : 'Link do YouTube ou nome da música'} />}
@@ -100,6 +102,78 @@ function BotCard({ bot }: { bot: BotState }) {
           : <button className="primary" onClick={() => void window.api.startBot(bot.id)}>Ligar</button>}
       </div>
     </section>
+  )
+}
+
+/** Letra da faixa atual: 3 linhas ao vivo, janela com o texto todo, busca manual, tela e sincronia. */
+function LyricsBox({ bot }: { bot: BotState }) {
+  const [full, setFull] = useState(false)
+  const [query, setQuery] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [drag, setDrag] = useState<number | null>(null)
+  const v = bot.lyrics
+  const off = bot.lyricsOffsetMs ?? 0
+  const lines = v?.lines ?? []
+  const i = currentLine(lines, (bot.positionMs ?? 0) + off)
+  const shownOff = drag ?? off
+  const text = (k: number) => (k >= 0 && k < lines.length ? lines[k].text || '♪' : '')
+  const commit = () => { if (drag !== null) void window.api.updateBot(bot.id, { lyricsOffsetMs: drag }); setDrag(null) }
+  const search = async () => {
+    if (!query.trim()) return
+    setBusy(true); setMsg('')
+    try { setMsg(`Letra: ${await window.api.lyricsSearch(bot.id, query)}`); setQuery('') }
+    catch (e) { setMsg((e as Error).message.replace(/^Error invoking remote method '.*?': Error: /, '')) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="lyrics">
+      <div className="row between">
+        <strong>Letra</strong>
+        <label className="check"><input type="checkbox" checked={!!bot.lyricsScreen} onChange={(e) => void window.api.updateBot(bot.id, { lyricsScreen: e.target.checked })} />Mostrar na tela</label>
+      </div>
+      {bot.nowPlaying && v?.status === 'loading' && <div className="sub">Buscando a letra…</div>}
+      {bot.nowPlaying && v?.status === 'none' && <div className="sub">Letra não encontrada. Busque abaixo (artista - música).</div>}
+      {bot.nowPlaying && v?.status === 'instrumental' && <div className="sub">♪ Instrumental ♪</div>}
+      {v?.status === 'ready' && (
+        <>
+          <div className="lyr-live">
+            <div className="lyr-line">{text(i - 1)}</div>
+            <div className="lyr-line cur">{i >= 0 ? text(i) : '…'}</div>
+            <div className="lyr-line">{text(i + 1)}</div>
+          </div>
+          <div className="row between">
+            <span className="sub">{v.artist} - {v.title}{v.synced ? '' : ' · sem sincronia (aproximada)'}</span>
+            <button onClick={() => setFull(true)}>Letra completa</button>
+          </div>
+        </>
+      )}
+      <label>Sincronia: {shownOff > 0 ? '+' : ''}{(shownOff / 1000).toFixed(1)} s <span className="sub">(+ adianta a letra, − atrasa)</span>
+        <input type="range" min={-3000} max={3000} step={100} value={shownOff}
+          onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} />
+      </label>
+      <div className="row">
+        <input style={{ flex: 1 }} value={query} placeholder="Buscar outra letra: artista - música" onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void search()} />
+        <button disabled={busy || !bot.nowPlaying} onClick={() => void search()}>Buscar</button>
+      </div>
+      {msg && <div className="sub">{msg}</div>}
+      {full && <LyricsFull bot={bot} onClose={() => setFull(false)} />}
+    </div>
+  )
+}
+
+function LyricsFull({ bot, onClose }: { bot: BotState; onClose: () => void }) {
+  const lines = bot.lyrics?.lines ?? []
+  const i = currentLine(lines, (bot.positionMs ?? 0) + (bot.lyricsOffsetMs ?? 0))
+  useEffect(() => { document.getElementById('lyr-cur')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [i])
+  return (
+    <Modal title={`${bot.lyrics?.artist ?? ''} - ${bot.lyrics?.title ?? ''}`} onClose={onClose} wide>
+      <div className="lyr-full">
+        {lines.map((l, k) => <div key={k} id={k === i ? 'lyr-cur' : undefined} className={k === i ? 'lyr-line cur' : 'lyr-line'}>{l.text || '♪'}</div>)}
+      </div>
+      <div className="row end"><button onClick={onClose}>Fechar</button></div>
+    </Modal>
   )
 }
 

@@ -20,6 +20,9 @@ button { background: #232836; color: var(--text); border: 1px solid var(--line);
 button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; } button.danger { color: var(--bad); }
 .player { background: #0f1218; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .progress { display: flex; align-items: center; gap: 8px; } .progress input { flex: 1; min-width: 0; padding: 0; accent-color: var(--accent); }
+.lyrics { background: #0f1218; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .row.between { justify-content: space-between; } .check { flex-direction: row; align-items: center; gap: 6px; }
+.lyr-live { text-align: center; padding: 4px 0; } .lyr-line { color: var(--mute); font-size: 13px; padding: 2px 0; opacity: .7; } .lyr-line.cur { color: #7ee0a8; font-size: 17px; font-weight: 600; opacity: 1; }
+.lyr-full { max-height: 60vh; overflow: auto; text-align: center; padding: 8px 0; } .lyr-full .lyr-line { font-size: 16px; padding: 5px 0; } .lyr-full .lyr-line.cur { font-size: 22px; }
 .grow { flex: 1; min-width: 0; }
 .queue { margin: 0; padding: 0; list-style: none; max-height: 120px; overflow: auto; font-size: 12px; display: flex; flex-direction: column; gap: 4px; counter-reset: q; }
 .queue li { display: flex; justify-content: space-between; gap: 8px; align-items: center; counter-increment: q; }

@@ -19,6 +19,7 @@ No painel você pode:
 
 - criar, remover, ligar, desligar e mover bots de canal;
 - controlar o player: tocar, fila, pausar, pular, volume, barra de progresso, avançar/voltar 10 s;
+- ver a **letra** da música em tempo real (no painel, no chat e, se quiser, **na tela compartilhada**);
 - fazer o bot de tela **transmitir a mesma tela em várias calls** ao mesmo tempo (campo “Também transmitir em”);
 - ver **quem está conectado** e dar **permissões por pessoa** para os comandos de chat;
 - consultar a lista de **comandos de chat** (botão “Comandos”) e acompanhar os logs.
@@ -51,6 +52,10 @@ Digite no chat do canal ou em mensagem privada para o bot. O bot de site não te
 | `!vol <0-100>` (`!volume`) | Volume | música, vídeo |
 | `!np` | Mostra o que está tocando | música, vídeo |
 | `!queue` (`!q`) | Mostra a fila | música, vídeo |
+| `!lyrics` (`!letra`) | Mostra no chat o trecho da letra que está sendo cantado | música |
+| `!lyrics screen` | Liga/desliga a letra sincronizada na tela compartilhada | música |
+| `!lyrics +0.5` / `-0.5` | Ajusta a sincronia da letra (+ adianta, − atrasa; máx. 3 s) | música |
+| `!lyrics artista - música` | Troca a letra da música atual por outra da busca | música |
 | `!seek <tempo>` (`!goto`) | Vai para um ponto: `1:30`, `90`, `+30`, `-30` | vídeo |
 | `!ff [segundos]` | Avança (10 s se omitido) | vídeo |
 | `!rw [segundos]` | Volta (10 s se omitido) | vídeo |
@@ -62,6 +67,19 @@ Arquivos do seu PC só podem ser tocados pelo **painel**; o chat aceita apenas l
 Em **Usuários** você vê quem está conectado e escolhe, por pessoa, quais grupos de comandos ela pode usar:
 *Tocar*, *Pausar/pular/parar*, *Volume*, *Avançar/voltar* e *Ver fila*. A linha “Todos os outros” define a regra padrão
 (por padrão, tudo liberado). As regras seguem a **identidade (UID)** da pessoa, não o apelido. O painel do app sempre pode tudo.
+
+## Letras
+
+O bot de música busca a letra da faixa atual na [LRCLIB](https://lrclib.net), um banco de letras aberto (sem chave de API). Só o título e o
+artista da faixa são enviados. A letra aparece:
+
+- **no chat**, com `!lyrics` (um trecho em volta do ponto atual, para não causar flood);
+- **no painel**, no cartão do bot: 3 linhas ao vivo, botão **Letra completa**, ajuste de sincronia de ±3 s e uma caixa para buscar outra letra;
+- **na tela compartilhada**, ligando **Mostrar na tela** (ou `!lyrics screen`): o bot abre um compartilhamento com a linha atual em destaque
+  enquanto toca e fecha quando a fila acaba.
+
+Quando a LRCLIB só tem texto sem tempo por linha, a letra rola de forma aproximada e o app avisa “sem sincronia”. Nem toda música tem letra lá.
+Se o bot achar a música errada, use `!lyrics artista - música` ou a caixa de busca do painel.
 
 ## Compartilhamento de tela: como funciona
 
