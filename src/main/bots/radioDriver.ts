@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { Codec, sendChannelMessage } from '@honeybbq/teamspeak'
 import OpusScript from 'opusscript'
 import { DEFAULT_STATIONS, nickSeconds, radioNick, songNick, type SongInfo, type Station } from '@shared/radio'
+import { hlsArgs, streamUrl } from '../radio/playlist'
 import { currentSong } from '../radio/nowPlaying'
 import { RADIO_PAGE } from '../radio/screenPage'
 import { ScreenDriver } from './screenDriver'
@@ -162,7 +163,7 @@ export class RadioDriver implements BotDriver {
     this.ctx.log('info', `Rádio: ${station.name}`)
     this.showingSong = false
     this.rename(radioNick(this.ctx.config.name, station))
-    this.open()
+    void this.open()
     this.nextTick = performance.now()
     this.tick()
     this.publish()
@@ -230,8 +231,14 @@ export class RadioDriver implements BotDriver {
     this.screen?.runInPage(`window.setRadio(${JSON.stringify({ station: this.station?.name, song: this.song, recent: this.recent, paused: this.paused })})`)
   }
 
-  private open(): void {
+  /** Muda a cada abertura/encerramento: descarta a resolução de um link que já não interessa. */
+  private attempt = 0
+
+  private async open(): Promise<void> {
     if (!this.station) return
+    const attempt = ++this.attempt
+    const url = await streamUrl(this.station.url, this.failures > 0) // .pls, .m3u, .asx… viram o link do áudio
+    if (attempt !== this.attempt || !this.station) return
     this.pending = []; this.pendingBytes = 0
     const ff = spawn('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-nostdin',
@@ -239,7 +246,8 @@ export class RadioDriver implements BotDriver {
       '-protocol_whitelist', 'http,https,tcp,tls,crypto,hls',
       '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
       '-rw_timeout', '15000000',
-      '-i', this.station.url, '-vn', '-f', 's16le', '-ar', String(RATE), '-ac', String(CHANNELS), 'pipe:1'
+      ...hlsArgs(url),
+      '-i', url, '-vn', '-f', 's16le', '-ar', String(RATE), '-ac', String(CHANNELS), 'pipe:1'
     ])
     this.ff = ff
     ff.stdout.on('data', (b: Buffer) => {
@@ -255,7 +263,7 @@ export class RadioDriver implements BotDriver {
       this.ff = undefined
       const wait = Math.min(30, 2 ** Math.min(++this.failures, 5))
       this.ctx.log('warn', `O stream caiu; tentando de novo em ${wait} s`)
-      this.retry = setTimeout(() => this.open(), wait * 1000)
+      this.retry = setTimeout(() => void this.open(), wait * 1000)
     })
   }
 
@@ -302,6 +310,7 @@ export class RadioDriver implements BotDriver {
   }
 
   private kill(): void {
+    this.attempt++
     clearTimeout(this.retry)
     const ff = this.ff
     this.ff = undefined

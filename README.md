@@ -105,6 +105,8 @@ Os bots usam a biblioteca [`@honeybbq/teamspeak`](https://github.com/honeybbq/te
 
 Cada bot de tela tem um seletor de **qualidade**: Normal (720p, ~3 Mbps), Alta (1080p, ~6 Mbps, padrão) ou Máxima (1080p 60 fps, ~10 Mbps). No bot de vídeo há também **Original**: usa a resolução e os quadros do próprio vídeo, até 1440p 60 fps (~16 Mbps), e pede bem mais do processador. O gasto de upload é por espectador.
 
+Na rádio, o link pode ser um stream direto (MP3, AAC), HLS (`.m3u8`) ou um arquivo de lista (`.pls`, `.m3u`, `.asx`, `.xspf`).
+
 ## Onde ficam os dados
 
 Em `%APPDATA%\ts6-bots\`: `state.json` (configuração, **incluindo a senha do servidor em texto puro**), `identities\` (a identidade

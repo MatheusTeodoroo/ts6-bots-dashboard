@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import type { SongInfo, Station } from '@shared/radio'
+import { streamUrl } from './playlist'
 
 const AGENT = 'ts6-bots-dashboard'
 /** Streams da Antena 1 (São Paulo): o stream só diz "ANTENA 1", mas o site informa a música. */
@@ -11,7 +12,7 @@ const https_ = (u: unknown): string | undefined => (typeof u === 'string' && u.s
 /** A música que a rádio diz estar tocando agora, ou null se ela não informar. */
 export async function currentSong(station: Station): Promise<SongInfo | null> {
   if (ANTENA1_HOSTS.test(new URL(station.url).hostname)) return antena1()
-  return fromStreamTitle(await icyTitle(station.url), station.name)
+  return fromStreamTitle(await icyTitle(await streamUrl(station.url)), station.name)
 }
 
 async function antena1(): Promise<SongInfo | null> {
