@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { asChannelID, moveClient, sendChannelMessage, sendPrivateMessage } from '@honeybbq/teamspeak'
+import { asChannelID, moveClient, sendChannelMessage, sendPrivateMessage, updateClient } from '@honeybbq/teamspeak'
 import { Client, generateIdentity, parseIdentity, defaultClientShouldRetry, type Identity } from '@honeybbq/teamspeak/client'
 import type { ConnectedUser } from '@shared/types'
 import type { DriverContext } from './driver'
@@ -93,6 +93,10 @@ export class Ts6Session {
     if (!ch) { this.ctx.log('warn', `Canal "${name}" não encontrado`); return }
     await moveClient(this.client, this.client.clientID, asChannelID(Number(ch.id)))
     this.ctx.log('info', `Movido para o canal "${ch.name}"`)
+  }
+
+  async setNickname(nickname: string): Promise<void> {
+    await updateClient(this.client, { nickname })
   }
 
   async disconnect(): Promise<void> {

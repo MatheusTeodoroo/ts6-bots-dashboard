@@ -1,6 +1,8 @@
 import type { AdminMethodName, AdminMethods } from './admin'
+import type { Quality } from './quality'
+import { DEFAULT_STATIONS, type SongInfo, type Station } from './radio'
 
-export type BotKind = 'media' | 'screen' | 'site' | 'admin'
+export type BotKind = 'media' | 'radio' | 'screen' | 'site' | 'admin'
 export type BotStatus = 'stopped' | 'connecting' | 'online' | 'error'
 
 export interface BotConfig {
@@ -17,6 +19,17 @@ export interface BotConfig {
   lyricsScreen?: boolean
   /** Só bot de música: ajuste de sincronia da letra, em ms (positivo = letra adiantada). */
   lyricsOffsetMs?: number
+  /** Bot de rádio: última emissora escolhida. */
+  station?: Station
+  /** Bot de rádio: avisar no chat quando a música muda / transmitir a tela da rádio. */
+  radioAnnounce?: boolean
+  radioScreen?: boolean
+  /** Nome do bot alterna com a música (ligado se não definido). */
+  radioNickSong?: boolean
+  /** Intervalo dessa troca, em segundos (padrão 30). */
+  radioNickSeconds?: number
+  /** Bots de tela: qualidade da transmissão (padrão 'high'). */
+  quality?: Quality
 }
 
 export interface TrackInfo {
@@ -39,6 +52,8 @@ export interface LyricsView {
 }
 
 export interface BotState extends BotConfig {
+  /** Bot de rádio: música informada pela emissora. */
+  song?: SongInfo
   status: BotStatus
   error?: string
   nowPlaying?: TrackInfo
@@ -75,6 +90,8 @@ export interface AppSettings {
   /** Permissões de quem não tem regra própria. */
   defaultPerms: Perm[]
   users: UserRule[]
+  /** Lista de rádios salvas. */
+  stations: Station[]
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -82,14 +99,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   serverPort: 9987,
   serverPassword: '',
   defaultPerms: ['play', 'control', 'volume', 'seek', 'info'],
-  users: []
+  users: [],
+  stations: DEFAULT_STATIONS
 }
 
 export const KIND_LABEL: Record<BotKind, string> = {
   media: 'Música · YouTube/arquivos',
   screen: 'Tela · vídeo/arquivo/link',
   site: 'Tela · site',
-  admin: 'Administração · canais e cargos'
+  admin: 'Administração · canais e cargos',
+  radio: 'Rádio ao vivo'
 }
 
 export interface Api {
@@ -97,7 +116,7 @@ export interface Api {
   admin<M extends AdminMethodName>(method: M, ...args: Parameters<AdminMethods[M]>): ReturnType<AdminMethods[M]>
   listBots(): Promise<BotState[]>
   createBot(input: Pick<BotConfig, 'name' | 'kind' | 'channel'>): Promise<BotState>
-  updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs'>>): Promise<void>
+  updateBot(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs' | 'station' | 'radioAnnounce' | 'radioScreen' | 'quality' | 'radioNickSong' | 'radioNickSeconds'>>): Promise<void>
   removeBot(id: string): Promise<void>
   startBot(id: string): Promise<void>
   stopBot(id: string): Promise<void>

@@ -10,6 +10,7 @@ import type { BotDriver, DriverContext } from './driver'
 import { PlaceholderDriver } from './placeholderDriver'
 import { MediaDriver } from './mediaDriver'
 import { ScreenDriver } from './screenDriver'
+import { RadioDriver } from './radioDriver'
 import { AdminDriver } from '../admin/adminDriver'
 import { ADMIN_METHODS, type AdminMethodName } from '@shared/admin'
 import type { MediaHost } from '../media/host'
@@ -43,7 +44,7 @@ export class BotManager extends EventEmitter {
   private save(): void {
     const data: Persisted = {
       settings: this.settings,
-      bots: [...this.bots.values()].map(({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs }) => ({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs }))
+      bots: [...this.bots.values()].map(({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs, station, radioAnnounce, radioScreen, quality, radioNickSong, radioNickSeconds }) => ({ id, name, kind, channel, volume, extraChannels, lyricsScreen, lyricsOffsetMs, station, radioAnnounce, radioScreen, quality, radioNickSong, radioNickSeconds }))
     }
     mkdirSync(dirname(this.file), { recursive: true })
     writeFileSync(this.file, JSON.stringify(data, null, 2))
@@ -87,7 +88,7 @@ export class BotManager extends EventEmitter {
     return bot
   }
 
-  update(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs'>>): void {
+  update(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs' | 'station' | 'radioAnnounce' | 'radioScreen' | 'quality' | 'radioNickSong' | 'radioNickSeconds'>>): void {
     const bot = this.mustGet(id)
     Object.assign(bot, patch)
     this.save(); this.changed()
@@ -137,7 +138,7 @@ export class BotManager extends EventEmitter {
     const d = this.drivers.get(id)
     this.drivers.delete(id)
     if (d) await d.stop().catch((e) => this.log(id, 'error', (e as Error).message))
-    bot.status = 'stopped'; bot.error = undefined; bot.nowPlaying = undefined; bot.queue = []; bot.positionMs = undefined; bot.lyrics = undefined
+    bot.status = 'stopped'; bot.error = undefined; bot.nowPlaying = undefined; bot.queue = []; bot.positionMs = undefined; bot.lyrics = undefined; bot.song = undefined
     this.changed()
   }
 
@@ -180,6 +181,7 @@ export class BotManager extends EventEmitter {
   /** Ponto de extensão: escolhe o driver certo por tipo de bot. */
   private createDriver(ctx: DriverContext): BotDriver {
     if (ctx.config.kind === 'media') return new MediaDriver(ctx)
+    if (ctx.config.kind === 'radio') return new RadioDriver(ctx)
     if (ctx.config.kind === 'screen') return new ScreenDriver(ctx, 'video')
     if (ctx.config.kind === 'site') return new ScreenDriver(ctx, 'site')
     if (ctx.config.kind === 'admin') return new AdminDriver(ctx)

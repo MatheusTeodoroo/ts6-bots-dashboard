@@ -6,12 +6,15 @@ export interface CommandHelp {
   desc: string
   perm: Perm
   /** Em quais bots existe. */
-  bots: 'música e vídeo' | 'só vídeo' | 'só música'
+  bots: 'música e vídeo' | 'só vídeo' | 'só música' | 'só rádio'
 }
 
 /** Lista dos comandos de chat, usada na tela "Comandos" do app e no README. */
 export const COMMANDS: CommandHelp[] = [
   { usage: '!play <link ou busca>', aliases: '!p, !add', desc: 'Toca agora ou coloca na fila (YouTube, links diretos ou o nome da música/vídeo)', perm: 'play', bots: 'música e vídeo' },
+  { usage: '!radio <nome ou link>', desc: 'Troca a rádio (no bot de rádio também valem !pause, !resume, !stop, !vol e !np)', perm: 'play', bots: 'só rádio' },
+  { usage: '!radio aviso', desc: 'Liga/desliga o aviso no chat a cada música nova', perm: 'control', bots: 'só rádio' },
+  { usage: '!radio tela', desc: 'Liga/desliga o compartilhamento da tela da rádio', perm: 'control', bots: 'só rádio' },
   { usage: '!pause', desc: 'Pausa', perm: 'control', bots: 'música e vídeo' },
   { usage: '!resume', aliases: '!unpause', desc: 'Continua de onde parou', perm: 'control', bots: 'música e vídeo' },
   { usage: '!skip', aliases: '!next', desc: 'Pula para o próximo da fila', perm: 'control', bots: 'música e vídeo' },

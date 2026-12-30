@@ -17,7 +17,7 @@ export interface DriverContext {
   setOnline(): void
   setError(message: string): void
   /** Atualiza o que o painel mostra (tocando agora, fila, pausa). */
-  setState(patch: Partial<Pick<BotState, 'nowPlaying' | 'paused' | 'queue' | 'positionMs' | 'lyrics'>>): void
+  setState(patch: Partial<Pick<BotState, 'nowPlaying' | 'paused' | 'queue' | 'positionMs' | 'lyrics' | 'song'>>): void
 }
 
 /**

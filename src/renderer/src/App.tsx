@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ServerTab } from './Admin'
+import { DEFAULT_STATIONS, NICK_SECONDS, nickSeconds, type Station } from '@shared/radio'
+import { QUALITY_LABEL, type Quality } from '@shared/quality'
 import { COMMANDS } from '@shared/commands'
 import { currentLine } from '@shared/lyrics'
 import { ALL_PERMS, KIND_LABEL, PERM_LABEL, type AppSettings, type BotKind, type BotState, type ConnectedUser, type LogLine, type Perm } from '@shared/types'
@@ -49,7 +51,8 @@ export function App() {
       <main>
         {view === 'server' ? <ServerTab bots={bots} /> : <>
         {bots.length === 0 && <p className="empty">Nenhum bot ainda. Crie o primeiro em “+ Novo bot”.</p>}
-        <div className="grid">{bots.map((b) => <BotCard key={b.id} bot={b} />)}</div>
+        <div className="grid">{bots.map((b) => <BotCard key={b.id} bot={b} stations={settings?.stations ?? DEFAULT_STATIONS}
+          onStations={(stations) => { if (!settings) return; const s = { ...settings, stations }; setSettings(s); void window.api.saveSettings(s) }} />)}</div>
         </>}
       </main>
 
@@ -66,7 +69,7 @@ export function App() {
   )
 }
 
-function BotCard({ bot }: { bot: BotState }) {
+function BotCard({ bot, stations, onStations }: { bot: BotState; stations: Station[]; onStations: (s: Station[]) => void }) {
   const running = bot.status === 'online' || bot.status === 'connecting'
   const [channel, setChannel] = useState(bot.channel)
   const [extra, setExtra] = useState((bot.extraChannels ?? []).join(', '))
@@ -93,7 +96,14 @@ function BotCard({ bot }: { bot: BotState }) {
             }} />
         </label>
       )}
-      {(bot.kind === 'media' || bot.kind === 'screen') && (
+      {(bot.kind === 'screen' || bot.kind === 'site') && (
+        <label>Qualidade da transmissão
+          <select value={bot.quality ?? 'high'} onChange={(e) => void window.api.updateBot(bot.id, { quality: e.target.value as Quality })}>
+            {(Object.keys(QUALITY_LABEL) as Quality[]).filter((q) => q !== 'original' || bot.kind === 'screen').map((q) => <option key={q} value={q}>{QUALITY_LABEL[q]}</option>)}
+          </select>
+        </label>
+      )}
+      {(bot.kind === 'media' || bot.kind === 'screen' || bot.kind === 'radio') && (
         <label>Volume · {bot.volume}
           <input type="range" min={0} max={100} value={bot.volume}
             onChange={(e) => void window.api.updateBot(bot.id, { volume: Number(e.target.value) })} />
@@ -102,6 +112,8 @@ function BotCard({ bot }: { bot: BotState }) {
       {bot.kind === 'media' && <LyricsBox bot={bot} />}
       {bot.kind === 'admin'
         ? <p className="sub">Use a aba <strong>Servidor</strong> para administrar canais, cargos e pessoas.</p>
+        : bot.kind === 'radio'
+        ? <RadioPanel bot={bot} running={running} stations={stations} onStations={onStations} />
         : bot.kind === 'site'
         ? <SitePanel bot={bot} running={running} />
         : <Player bot={bot} running={running} placeholder={bot.kind === 'screen' ? 'Link de vídeo/YouTube ou nome' : 'Link do YouTube ou nome da música'} />}
@@ -112,6 +124,109 @@ function BotCard({ bot }: { bot: BotState }) {
           : <button className="primary" onClick={() => void window.api.startBot(bot.id)}>Ligar</button>}
       </div>
     </section>
+  )
+}
+
+/** Tempo da troca de nome; só grava ao sair do campo, para não aplicar um número pela metade. */
+function NickInterval({ bot }: { bot: BotState }) {
+  const [text, setText] = useState(String(nickSeconds(bot.radioNickSeconds)))
+  const save = () => {
+    const v = nickSeconds(Number(text))
+    setText(String(v))
+    if (v !== nickSeconds(bot.radioNickSeconds)) void window.api.updateBot(bot.id, { radioNickSeconds: v })
+  }
+  return (
+    <label>Trocar o nome a cada (segundos, {NICK_SECONDS.min} a {NICK_SECONDS.max})
+      <input type="number" min={NICK_SECONDS.min} max={NICK_SECONDS.max} value={text} onChange={(e) => setText(e.target.value)}
+        onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+    </label>
+  )
+}
+
+/** Rádio ao vivo: lista editável de rádios salvas, busca por nome ou link do stream. */
+function RadioPanel({ bot, running, stations, onStations }: { bot: BotState; running: boolean; stations: Station[]; onStations: (s: Station[]) => void }) {
+  const [input, setInput] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  /** Índice em edição; stations.length = adicionando uma nova; null = nada. */
+  const [editing, setEditing] = useState<number | null>(null)
+  const [draft, setDraft] = useState<Station>({ name: '', url: '' })
+  const online = bot.status === 'online'
+  const play = async (value: string) => {
+    if (!value.trim()) return
+    setBusy(true); setMsg('')
+    try { await window.api.playBot(bot.id, value); setInput('') }
+    catch (e) { setMsg((e as Error).message.replace(/^Error invoking remote method '.*?': Error: /, '')) }
+    finally { setBusy(false) }
+  }
+  const open = (index: number, value: Station) => { setEditing(index); setDraft(value); setMsg('') }
+  const save = () => {
+    const station = { name: draft.name.trim(), url: draft.url.trim() }
+    if (editing === null) return
+    if (!station.name || !/^https?:\/\//i.test(station.url)) { setMsg('Preencha o nome e um link começando com http:// ou https://'); return }
+    onStations(editing < stations.length ? stations.map((s, i) => (i === editing ? station : s)) : [...stations, station])
+    setEditing(null); setMsg('')
+  }
+  const last = bot.station
+  const unsaved = !!last && !stations.some((s) => s.url === last.url)
+  const current = bot.nowPlaying?.title ?? last?.name ?? stations[0]?.name ?? 'Antena 1'
+  const form = (
+    <div className="row">
+      <input autoFocus style={{ width: 110 }} value={draft.name} placeholder="Nome" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+      <input style={{ flex: 1, minWidth: 0 }} value={draft.url} placeholder="https://link-do-stream" onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+        onKeyDown={(e) => e.key === 'Enter' && save()} />
+      <button className="primary" onClick={save}>OK</button>
+      <button onClick={() => setEditing(null)}>✕</button>
+    </div>
+  )
+  return (
+    <div className="lyrics">
+      <div>
+        <strong>{bot.nowPlaying ? (bot.paused ? 'Pausada' : 'No ar') : 'Ao ligar, toca'}</strong>
+        <div className="sub">{running && !bot.nowPlaying ? 'Parada' : current}</div>
+      </div>
+      {bot.nowPlaying && (
+        <div className="song">
+          {bot.song?.cover && <img src={bot.song.cover} alt="" />}
+          {bot.song
+            ? <div><strong>{bot.song.title}</strong><div className="sub">{bot.song.artist}{bot.song.year ? ` · ${bot.song.year}` : ''}</div></div>
+            : <div className="sub">♪ A rádio ainda não informou a música</div>}
+        </div>
+      )}
+      <label className="check"><input type="checkbox" checked={bot.radioNickSong !== false} onChange={(e) => void window.api.updateBot(bot.id, { radioNickSong: e.target.checked })} />Alternar o nome do bot com a música</label>
+      {bot.radioNickSong !== false && <NickInterval bot={bot} />}
+      <label className="check"><input type="checkbox" checked={!!bot.radioAnnounce} onChange={(e) => void window.api.updateBot(bot.id, { radioAnnounce: e.target.checked })} />Avisar a música no chat do canal</label>
+      <label className="check"><input type="checkbox" checked={!!bot.radioScreen} onChange={(e) => void window.api.updateBot(bot.id, { radioScreen: e.target.checked })} />Compartilhar a tela da rádio</label>
+      {bot.nowPlaying && (
+        <div className="row">
+          {bot.paused
+            ? <button onClick={() => void window.api.resumeBot(bot.id)}>Continuar</button>
+            : <button onClick={() => void window.api.pauseBot(bot.id)}>Pausar</button>}
+          <button onClick={() => void window.api.clearQueue(bot.id)}>Parar</button>
+        </div>
+      )}
+      <div className="stations">
+        {stations.map((s, i) => editing === i ? <div key={i}>{form}</div> : (
+          <div key={i} className="station">
+            <button className={`play${last?.url === s.url && bot.nowPlaying ? ' on' : ''}`} disabled={!online || busy} title={s.url} onClick={() => void play(s.url)}>▶ {s.name}</button>
+            <button title="Editar" onClick={() => open(i, s)}>✎</button>
+            <button title="Excluir" onClick={() => confirm(`Excluir "${s.name}" da lista?`) && onStations(stations.filter((_, k) => k !== i))}>🗑</button>
+          </div>
+        ))}
+        {editing === stations.length ? form : (
+          <div className="row">
+            <button onClick={() => open(stations.length, { name: '', url: '' })}>+ Adicionar rádio</button>
+            {unsaved && <button onClick={() => open(stations.length, last)}>★ Salvar a atual</button>}
+          </div>
+        )}
+      </div>
+      <div className="row">
+        <input style={{ flex: 1 }} value={input} placeholder="Buscar outra: nome ou link" onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void play(input)} />
+        <button disabled={!online || busy || !input.trim()} onClick={() => void play(input)}>Tocar</button>
+      </div>
+      {msg && <p className="err">{msg}</p>}
+    </div>
   )
 }
 

@@ -38,12 +38,19 @@ Os bots sempre começam **desligados** quando o app abre.
 3. Abra o app, clique em **Servidor** e informe o endereço, a porta de voz (padrão 9987) e a senha (se houver).
 4. **+ Novo bot**, escolha o tipo e o canal, e clique em **Ligar**.
 
+## Rádio
+
+O bot do tipo **Rádio ao vivo** toca uma emissora no canal e passa a se chamar "{nome do bot} - {rádio atual}", alternando com a música (no painel dá para desligar e escolher o intervalo, de 10 a 600 s). O painel tem uma lista de rádios que você edita (adicionar, renomear, excluir). Ao ligar, toca a última escolhida (padrão: Antena 1 94,7 FM). No painel ou com `!radio <nome ou link>` você troca de emissora; a busca por nome usa o diretório aberto [radio-browser.info](https://www.radio-browser.info). Se o stream cair, o bot reconecta sozinho. Precisa do ffmpeg.
+
+A música atual aparece no painel e no `!np` (Antena 1 pelo site dela; outras rádios quando mandam o título no stream). Dá para ligar o aviso no chat a cada música (`!radio aviso`) e compartilhar uma tela gráfica da rádio com capa e histórico (`!radio tela`).
+
 ## Comandos de chat
 
 Digite no chat do canal ou em mensagem privada para o bot. O bot de site não tem comandos.
 
 | Comando | O que faz | Bots |
 | --- | --- | --- |
+| `!radio <nome ou link>` | Troca a rádio | rádio |
 | `!play <link ou busca>` (`!p`, `!add`) | Toca ou coloca na fila | música, vídeo |
 | `!pause` | Pausa | música, vídeo |
 | `!resume` (`!unpause`) | Continua | música, vídeo |
@@ -95,6 +102,8 @@ Os bots usam a biblioteca [`@honeybbq/teamspeak`](https://github.com/honeybbq/te
 - Quem assiste conecta **diretamente** com o seu PC (P2P). Se o seu PC estiver atrás de NAT restritivo, pode ser que quem está fora da sua rede não consiga assistir.
 - A conexão do espectador às vezes demora alguns segundos para fechar; o app tenta reiniciar a negociação sozinho.
 - O bot de site não transmite o som da página.
+
+Cada bot de tela tem um seletor de **qualidade**: Normal (720p, ~3 Mbps), Alta (1080p, ~6 Mbps, padrão) ou Máxima (1080p 60 fps, ~10 Mbps). No bot de vídeo há também **Original**: usa a resolução e os quadros do próprio vídeo, até 1440p 60 fps (~16 Mbps), e pede bem mais do processador. O gasto de upload é por espectador.
 
 ## Onde ficam os dados
 

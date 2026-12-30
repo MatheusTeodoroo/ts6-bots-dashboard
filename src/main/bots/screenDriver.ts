@@ -3,6 +3,7 @@ import { BrowserWindow } from 'electron'
 import { Streams, StreamSource, type IceCandidate, type PublishedStream, type ViewerPeer } from '@honeybbq/teamspeak/stream'
 import type { ConnectedUser, TrackInfo } from '@shared/types'
 import { can, permForCommand } from '@shared/perms'
+import { QUALITY, type Quality } from '@shared/quality'
 import type { BotDriver, DriverContext } from './driver'
 import { resolveSource } from './resolve'
 import { Ts6Session, type ChatMessage } from './ts6Session'
@@ -69,6 +70,27 @@ export class ScreenDriver implements BotDriver {
     link.published = undefined
     link.streams?.dispose(); link.streams = undefined
     if (!(link.slot < 0 && this.shared)) await link.session.disconnect()
+  }
+
+  /** As telas de letra/rádio dentro de um bot de áudio ficam em 'normal' para não disputar com o som. */
+  private get quality() { return QUALITY[this.shared ? 'normal' : this.ctx.config.quality ?? 'high'] }
+
+  onConfig(patch: { quality?: Quality }): void {
+    if (patch.quality === undefined) return
+    void this.host.call('setQuality', this.id, this.quality).then(async () => {
+      if (this.mode !== 'site' || !this.win) return // vídeo: a resolução vale a partir do próximo
+      this.sizeWindow(this.win)
+      await this.host.call('setSite', this.id)
+      this.win.webContents.invalidate()
+    }).catch((e: Error) => this.ctx.log('warn', `Qualidade: ${e.message}`))
+  }
+
+  /** Janela maior com zoom igual: a página mantém o desenho de 720p, só que mais nítida. */
+  private sizeWindow(win: BrowserWindow): void {
+    const q = this.quality
+    win.setContentSize(q.width, q.height)
+    win.webContents.setZoomFactor(q.width / 1280)
+    win.webContents.setFrameRate(q.siteFps)
   }
 
   private get host() { return this.ctx.media }
@@ -158,7 +180,7 @@ export class ScreenDriver implements BotDriver {
   // ---------- controles vindos do painel ----------
   async enqueue(input: string, opts: { allowFiles?: boolean } = {}): Promise<string> {
     if (this.mode === 'site') return this.openSite(input)
-    const r = await resolveSource(input, { mode: 'video', allowFiles: opts.allowFiles === true })
+    const r = await resolveSource(input, { mode: 'video', allowFiles: opts.allowFiles === true, maxHeight: this.quality.height, original: this.ctx.config.quality === 'original' })
     const url = await this.host.proxy.register(r)
     this.queue.push({ title: r.title, artist: r.artist, durationMs: r.durationMs, url, mux: !!r.parts })
     const idle = !this.current
@@ -245,6 +267,7 @@ export class ScreenDriver implements BotDriver {
     this.current = { title: t.title, artist: t.artist, durationMs: t.durationMs }
     this.paused = false; this.position = 0
     try {
+      await this.host.call('setQuality', this.id, this.quality)
       await this.host.call('setVideo', this.id, t.url, { mux: t.mux, durationMs: t.durationMs, volume: this.ctx.config.volume })
       await this.ensurePublished()
       this.ctx.log('info', `Transmitindo: ${t.title}`)
@@ -287,14 +310,16 @@ export class ScreenDriver implements BotDriver {
         webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, backgroundThrottling: false, partition: `site-${this.id}` }
       })
       win.webContents.setAudioMuted(true)
-      win.webContents.setFrameRate(15)
+      this.sizeWindow(win)
+      win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(this.quality.width / 1280))
       win.webContents.setWindowOpenHandler(({ url: u }) => { void win.loadURL(u); return { action: 'deny' } })
-      win.webContents.on('paint', (_e, _dirty, image) => this.host.sendFrame(this.id, image.toJPEG(80)))
+      win.webContents.on('paint', (_e, _dirty, image) => this.host.sendFrame(this.id, image.toJPEG(90)))
       win.webContents.on('page-title-updated', () => this.publishSite())
       win.webContents.on('did-navigate', () => this.publishSite())
       win.webContents.on('did-fail-load', (_e, code, desc, u) => { if (code !== -3) this.ctx.log('error', `Falha ao abrir ${u}: ${desc}`) })
       win.on('closed', () => { this.win = undefined })
       this.win = win
+      await this.host.call('setQuality', this.id, this.quality)
       await this.host.call('setSite', this.id)
     }
   }
@@ -316,7 +341,7 @@ export class ScreenDriver implements BotDriver {
   private async publishLink(link: Link): Promise<void> {
     if (link.published && !link.published.ended) return
     if (!link.streams) throw new Error('sem conexão')
-    const stream = await link.streams.publish({ name: this.ctx.config.name, source: StreamSource.Screen, audio: true })
+    const stream = await link.streams.publish({ name: this.ctx.config.name, source: StreamSource.Screen, audio: true, bitrate: this.quality.bitrate })
     link.published = stream
     this.ctx.log('info', `Compartilhamento de tela iniciado${link.slot < 0 ? ' no canal' : ` no canal extra "${link.channel}"`}`)
     stream.on('request', (req) => void this.admit(req))
@@ -330,6 +355,7 @@ export class ScreenDriver implements BotDriver {
       const peer = await req.accept(sdp)
       this.viewers.set(viewerId, peer)
       peer.on('answer', (a) => {
+        this.ctx.log('info', `Espectador ${viewerId.slice(0, 4)}: resposta recebida`)
         void this.host.call('setAnswer', this.id, viewerId, a)
           .then(() => this.release(viewerId))
           .catch((e: Error) => this.ctx.log('warn', `setAnswer: ${e.message}`))
@@ -343,7 +369,10 @@ export class ScreenDriver implements BotDriver {
           .then(() => this.release(viewerId))
           .catch((e: Error) => this.ctx.log('warn', `Não consegui responder à oferta: ${e.message}`))
       })
-      peer.on('signal', (sg) => this.ctx.log('warn', `Sinal desconhecido do espectador ${viewerId.slice(0, 4)}: ${sg.cmd} ${sg.json.slice(0, 400)}`))
+      peer.on('signal', (sg) => {
+        if (sg.cmd === 'reconnect') { void this.renegotiate(viewerId, peer); return }
+        this.ctx.log('warn', `Sinal desconhecido do espectador ${viewerId.slice(0, 4)}: ${sg.cmd} ${sg.json.slice(0, 400)}`)
+      })
       peer.on('candidate', (c) => {
         this.ctx.log('info', `Candidato do espectador ${viewerId.slice(0, 4)}: ${c.candidate}`)
         void this.host.call('addCandidate', this.id, viewerId, c).catch((e: Error) => this.ctx.log('warn', `addCandidate: ${e.message}`))
@@ -355,6 +384,22 @@ export class ScreenDriver implements BotDriver {
       this.ctx.log('warn', `Não consegui admitir espectador: ${(e as Error).message}`)
       void this.host.call('closeViewer', this.id, viewerId).catch(() => undefined)
     }
+  }
+
+  /** O cliente desistiu e pediu para reconectar: conexão nova do zero, com oferta nova. */
+  private lastRenegotiation = new Map<string, number>()
+  private async renegotiate(viewerId: string, peer: ViewerPeer): Promise<void> {
+    if (Date.now() - (this.lastRenegotiation.get(viewerId) ?? 0) < 3000 || !this.viewers.has(viewerId)) return
+    this.lastRenegotiation.set(viewerId, Date.now())
+    this.ctx.log('info', `Espectador ${viewerId.slice(0, 4)} pediu para reconectar: criando conexão nova`)
+    this.clearRetry(viewerId)
+    this.ready.delete(viewerId); this.seenCands.delete(viewerId); this.pendingOut.delete(viewerId); this.connected.delete(viewerId)
+    try {
+      await this.host.call('closeViewer', this.id, viewerId)
+      const offer = await this.host.call<string>('createOffer', this.id, viewerId)
+      await peer.sendOffer(offer)
+      this.scheduleRetry(viewerId, peer, 1)
+    } catch (e) { this.ctx.log('warn', `Reconexão: ${(e as Error).message}`) }
   }
 
   /**

@@ -24,10 +24,14 @@ export interface ResolveOptions {
   mode: 'audio' | 'video'
   /** Arquivos locais só podem ser pedidos pelo painel, nunca pelo chat do TeamSpeak. */
   allowFiles: boolean
+  /** Altura máxima do vídeo (padrão 720). */
+  maxHeight?: number
+  /** Pega a melhor versão do vídeo, mesmo fora do H.264 (acima de 1080p o YouTube só tem VP9/AV1). */
+  original?: boolean
 }
 
 /** Transforma o que o usuário digitou (link, busca ou arquivo) em algo que dá para tocar. */
-export async function resolveSource(rawInput: string, { mode, allowFiles }: ResolveOptions): Promise<Resolved> {
+export async function resolveSource(rawInput: string, { mode, allowFiles, maxHeight = 720, original = false }: ResolveOptions): Promise<Resolved> {
   const input = rawInput.trim()
   if (!input) throw new Error('Informe um link, uma busca ou um arquivo')
 
@@ -39,7 +43,11 @@ export async function resolveSource(rawInput: string, { mode, allowFiles }: Reso
   if (isUrl && !/^https?:\/\//i.test(input)) throw new Error('Só links http(s) são aceitos')
 
   // H.264 + AAC separados (720p) e, se não houver, o melhor formato que já venha junto.
-  const format = mode === 'audio' ? 'bestaudio/best' : 'bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/best[height<=720]/best'
+  // No modo original, VP9 vem antes do AV1 por ser mais leve de decodificar.
+  const video = original
+    ? `bv*[height<=${maxHeight}][vcodec^=vp]+ba[ext=m4a]/bv*[height<=${maxHeight}]+ba[ext=m4a]`
+    : `bv*[height<=${maxHeight}][vcodec^=avc1]+ba[ext=m4a]`
+  const format = mode === 'audio' ? 'bestaudio/best' : `${video}/best[height<=${maxHeight}]/best`
   try {
     const { stdout } = await run('yt-dlp', ['--js-runtimes', 'node', '-J', '--no-playlist', '-f', format, isUrl ? input : `ytsearch1:${input}`],
       { maxBuffer: 64 * 1024 * 1024, timeout: 45_000 })

@@ -10,6 +10,8 @@ interface HostBridge {
 }
 declare global { interface Window { host: HostBridge } }
 
+import type { QualityProfile } from '@shared/quality'
+
 interface Viewer { pc: RTCPeerConnection; video: RTCRtpSender; audio: RTCRtpSender; pending: RTCIceCandidateInit[]; awaitingAnswer?: boolean }
 interface VideoOpts { mux?: boolean; durationMs?: number; volume?: number }
 interface Session {
@@ -28,6 +30,9 @@ interface Session {
   baseUrl?: string
   mux?: boolean
   offsetMs: number
+  q?: QualityProfile
+  /** 'detail' (sites: texto nítido) ou 'motion' (vídeo: fluidez). */
+  hint?: 'detail' | 'motion'
   durationMs?: number
   viewers: Map<string, Viewer>
 }
@@ -41,6 +46,36 @@ function session(botId: string): Session {
   let s = sessions.get(botId)
   if (!s) { s = { viewers: new Map(), offsetMs: 0 }; sessions.set(botId, s) }
   return s
+}
+
+/** Teto de bits e o que sacrificar quando a rede aperta: sem isto o WebRTC fica no padrão baixo. */
+async function tune(s: Session, sender: RTCRtpSender): Promise<void> {
+  if (!s.q) return
+  const p = sender.getParameters()
+  if (!p.encodings?.length) return
+  p.encodings[0].maxBitrate = s.q.bitrate
+  p.encodings[0].maxFramerate = s.hint === 'detail' ? s.q.siteFps : s.q.fps
+  p.degradationPreference = s.hint === 'detail' ? 'maintain-resolution' : 'balanced'
+  await sender.setParameters(p).catch((e: Error) => host.emit('log', { message: `qualidade: ${e.message}` }))
+}
+
+/** Faz o codificador do Chromium já começar alto, em vez de subir devagar a partir de ~300 kbps. */
+function boost(sdp: string, q?: QualityProfile): string {
+  if (!q) return sdp
+  const extra = `x-google-start-bitrate=${Math.round(q.startBitrate / 1000)};x-google-max-bitrate=${Math.round(q.bitrate / 1000)}`
+  const ids = [...sdp.matchAll(/^a=rtpmap:(\d+) (?:VP8|H264)\//gm)].map((m) => m[1])
+  let out = sdp
+  for (const id of ids) {
+    const fmtp = new RegExp(`^(a=fmtp:${id} [^\r\n]*)`, 'm')
+    out = fmtp.test(out) ? out.replace(fmtp, `$1;${extra}`) : out.replace(new RegExp(`^(a=rtpmap:${id} [^\r\n]*)`, 'm'), `$1\r\na=fmtp:${id} ${extra}`)
+  }
+  return out
+}
+
+async function setQuality(botId: string, q: QualityProfile): Promise<void> {
+  const s = session(botId)
+  s.q = q
+  for (const v of s.viewers.values()) await tune(s, v.video)
 }
 
 function stopElement(s: Session): void {
@@ -88,6 +123,8 @@ async function openVideo(botId: string, s: Session, url: string): Promise<void> 
   await el.play()
   s.video = el
   s.vTrack = (el as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getVideoTracks()[0]
+  s.hint = 'motion'
+  s.vTrack.contentHint = 'motion'
   await swapTracks(s)
 }
 
@@ -125,14 +162,16 @@ function setSite(botId: string): void {
   const s = session(botId)
   releaseSource(s)
   const canvas = document.createElement('canvas')
-  canvas.width = 1280; canvas.height = 720
+  canvas.width = s.q?.width ?? 1280; canvas.height = s.q?.height ?? 720
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
   s.canvas = canvas
-  s.vTrack = canvas.captureStream(15).getVideoTracks()[0]
+  s.vTrack = canvas.captureStream(s.q?.siteFps ?? 15).getVideoTracks()[0]
+  s.hint = 'detail'
+  s.vTrack.contentHint = 'detail'
   // Página parada não gera quadros novos; redesenhar mantém o vídeo fluindo.
   s.timer = window.setInterval(() => { if (s.last) ctx.drawImage(s.last, 0, 0, canvas.width, canvas.height) }, 120)
-  void swapTracks(s)
+  void swapTracks(s).then(async () => { for (const v of s.viewers.values()) await tune(s, v.video) })
 }
 
 host.onFrame(async (botId, jpeg) => {
@@ -166,6 +205,7 @@ async function createOffer(botId: string, viewerId: string): Promise<string> {
   setTimeout(() => { if (pc.connectionState !== 'connected' && pc.connectionState !== 'closed') void iceReport(botId, viewerId, pc, 'após 6 s ainda sem conexão') }, 6000)
   s.viewers.set(viewerId, { pc, video: vT.sender, audio: aT.sender, pending: [] })
   await pc.setLocalDescription(await pc.createOffer())
+  await tune(s, vT.sender)
   return pc.localDescription!.sdp
 }
 
@@ -209,19 +249,22 @@ function closeBot(botId: string): void {
 }
 
 const methods: Record<string, (...a: never[]) => unknown> = {
-  setVideo, setSite, createOffer, closeViewer, closeBot, seek,
+  setVideo, setSite, setQuality, createOffer, closeViewer, closeBot, seek,
   setAnswer: async (botId: string, viewerId: string, sdp: string) => {
     const v = viewer(botId, viewerId)
-    await v.pc.setRemoteDescription({ type: 'answer', sdp })
+    const s = session(botId)
+    await v.pc.setRemoteDescription({ type: 'answer', sdp: boost(sdp, s.q) })
     v.awaitingAnswer = false
+    await tune(s, v.video)
     // Candidatos que chegaram antes da resposta ficaram guardados: só agora podem ser aplicados.
     for (const c of v.pending.splice(0)) await v.pc.addIceCandidate(c)
   },
   /** O cliente reiniciou a conexão (ICE) com uma oferta nova: responde com uma resposta. */
   applyOffer: async (botId: string, viewerId: string, sdp: string) => {
     const v = viewer(botId, viewerId)
-    await v.pc.setRemoteDescription({ type: 'offer', sdp })
+    await v.pc.setRemoteDescription({ type: 'offer', sdp: boost(sdp, session(botId).q) })
     await v.pc.setLocalDescription(await v.pc.createAnswer())
+    await tune(session(botId), v.video)
     for (const c of v.pending.splice(0)) await v.pc.addIceCandidate(c)
     return v.pc.localDescription!.sdp
   },
