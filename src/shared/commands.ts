@@ -6,11 +6,14 @@ export interface CommandHelp {
   desc: string
   perm: Perm
   /** Em quais bots existe. */
-  bots: 'música e vídeo' | 'só vídeo' | 'só música' | 'só rádio'
+  bots: 'música e vídeo' | 'só vídeo' | 'só música' | 'só rádio' | 'qualquer um'
 }
 
 /** Lista dos comandos de chat, usada na tela "Comandos" do app e no README. */
 export const COMMANDS: CommandHelp[] = [
+  { usage: '!ligar <bot>', desc: 'Chama outro bot para o seu canal, pelo nome ou tipo (música, rádio, youtube, site)', perm: 'bots', bots: 'qualquer um' },
+  { usage: '!desligar <bot>', desc: 'Desliga um bot', perm: 'bots', bots: 'qualquer um' },
+  { usage: '!bots', desc: 'Mostra os bots do painel e quais estão ligados', perm: 'info', bots: 'qualquer um' },
   { usage: '!play <link ou busca>', aliases: '!p, !add', desc: 'Toca agora ou coloca na fila (YouTube, links diretos ou o nome da música/vídeo)', perm: 'play', bots: 'música e vídeo' },
   { usage: '!radio <nome ou link>', desc: 'Troca a rádio (no bot de rádio também valem !pause, !resume, !stop, !vol e !np)', perm: 'play', bots: 'só rádio' },
   { usage: '!radio aviso', desc: 'Liga/desliga o aviso no chat a cada música nova', perm: 'control', bots: 'só rádio' },

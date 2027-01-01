@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings, type BotConfig, type BotState, type ConnectedUser, type LogLine
 } from '@shared/types'
+import { handleBotCommand, type BotControl } from './botCommands'
 import type { BotDriver, DriverContext } from './driver'
 import { PlaceholderDriver } from './placeholderDriver'
 import { MediaDriver } from './mediaDriver'
@@ -23,6 +24,8 @@ export class BotManager extends EventEmitter {
   private bots = new Map<string, BotState>()
   private drivers = new Map<string, BotDriver>()
   private logs: LogLine[] = []
+  /** Canal de visita de um bot chamado pelo chat: vale enquanto estiver ligado e não é gravado. */
+  private visits = new Map<string, string>()
 
   constructor(private file: string, private dataDir: string, private media: MediaHost) {
     super()
@@ -91,6 +94,7 @@ export class BotManager extends EventEmitter {
   update(id: string, patch: Partial<Pick<BotConfig, 'name' | 'channel' | 'volume' | 'extraChannels' | 'lyricsScreen' | 'lyricsOffsetMs' | 'station' | 'radioAnnounce' | 'radioScreen' | 'quality' | 'radioNickSong' | 'radioNickSeconds'>>): void {
     const bot = this.mustGet(id)
     Object.assign(bot, patch)
+    if (patch.channel !== undefined) this.visits.delete(id) // mudou no painel: vale o painel
     this.save(); this.changed()
     const d = this.drivers.get(id)
     if (d && patch.channel !== undefined) void d.moveToChannel(patch.channel)
@@ -114,7 +118,8 @@ export class BotManager extends EventEmitter {
     }
     bot.status = 'connecting'; bot.error = undefined; this.changed()
     const ctx: DriverContext = {
-      config: bot,
+      config: new Proxy(bot, { get: (t, k) => (k === 'channel' && this.visits.get(id)) || Reflect.get(t, k) }),
+      botCommand: (m) => handleBotCommand(m, this.control),
       server: { host: this.settings.serverHost, port: this.settings.serverPort, password: this.settings.serverPassword },
       settings: this.settings,
       dataDir: this.dataDir,
@@ -137,9 +142,29 @@ export class BotManager extends EventEmitter {
     const bot = this.mustGet(id)
     const d = this.drivers.get(id)
     this.drivers.delete(id)
+    this.visits.delete(id)
     if (d) await d.stop().catch((e) => this.log(id, 'error', (e as Error).message))
     bot.status = 'stopped'; bot.error = undefined; bot.nowPlaying = undefined; bot.queue = []; bot.positionMs = undefined; bot.lyrics = undefined; bot.song = undefined
     this.changed()
+  }
+
+  /** Liga o bot no canal pedido; se já estiver ligado, só o leva até lá. */
+  async summon(id: string, channel: string): Promise<void> {
+    if (channel) this.visits.set(id, channel)
+    if (!this.drivers.has(id)) await this.start(id)
+    // O canal inicial é pedido por nome, o que não alcança subcanais: confirma depois de entrar.
+    const d = this.drivers.get(id)
+    if (d && channel) await d.moveToChannel(channel)
+  }
+
+  private get control(): BotControl {
+    return {
+      settings: this.settings,
+      list: () => this.list(),
+      summon: (id, channel) => this.summon(id, channel),
+      stop: (id) => this.stop(id),
+      log: (message) => this.log(null, 'info', message)
+    }
   }
 
   pause(id: string): void { this.drivers.get(id)?.pause?.() }

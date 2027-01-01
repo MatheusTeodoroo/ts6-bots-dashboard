@@ -72,9 +72,9 @@ export interface LogLine {
 }
 
 /** O que um usuário pode fazer pelo chat. O painel do app sempre pode tudo. */
-export type Perm = 'play' | 'control' | 'volume' | 'seek' | 'info'
+export type Perm = 'play' | 'control' | 'volume' | 'seek' | 'info' | 'bots'
 export const PERM_LABEL: Record<Perm, string> = {
-  play: 'Tocar', control: 'Pausar/pular/parar', volume: 'Volume', seek: 'Avançar/voltar', info: 'Ver fila/tocando'
+  play: 'Tocar', control: 'Pausar/pular/parar', volume: 'Volume', seek: 'Avançar/voltar', info: 'Ver fila/tocando', bots: 'Ligar bots'
 }
 export const ALL_PERMS = Object.keys(PERM_LABEL) as Perm[]
 

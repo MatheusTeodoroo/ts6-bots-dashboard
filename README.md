@@ -50,6 +50,9 @@ Digite no chat do canal ou em mensagem privada para o bot. O bot de site não te
 
 | Comando | O que faz | Bots |
 | --- | --- | --- |
+| `!ligar <bot>` | Chama outro bot para o seu canal | qualquer um |
+| `!desligar <bot>` | Desliga um bot | qualquer um |
+| `!bots` | Lista os bots e quais estão ligados | qualquer um |
 | `!radio <nome ou link>` | Troca a rádio | rádio |
 | `!play <link ou busca>` (`!p`, `!add`) | Toca ou coloca na fila | música, vídeo |
 | `!pause` | Pausa | música, vídeo |
@@ -106,6 +109,8 @@ Os bots usam a biblioteca [`@honeybbq/teamspeak`](https://github.com/honeybbq/te
 Cada bot de tela tem um seletor de **qualidade**: Normal (720p, ~3 Mbps), Alta (1080p, ~6 Mbps, padrão) ou Máxima (1080p 60 fps, ~10 Mbps). No bot de vídeo há também **Original**: usa a resolução e os quadros do próprio vídeo, até 1440p 60 fps (~16 Mbps), e pede bem mais do processador. O gasto de upload é por espectador.
 
 Na rádio, o link pode ser um stream direto (MP3, AAC), HLS (`.m3u8`) ou um arquivo de lista (`.pls`, `.m3u`, `.asx`, `.xspf`).
+
+Com um bot já no canal, `!ligar música` (ou rádio, youtube, site, ou o nome do bot) chama outro bot já criado no painel para o seu canal, `!desligar <bot>` o desliga e `!bots` lista todos. `!ligar` e `!desligar` exigem a permissão **Ligar bots**, desmarcada por padrão em Usuários. O bot Admin não pode ser chamado pelo chat.
 
 ## Onde ficam os dados
 

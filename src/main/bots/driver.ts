@@ -1,5 +1,6 @@
 import type { AppSettings, BotConfig, BotState, ConnectedUser, LyricsView } from '@shared/types'
 import type { MediaHost } from '../media/host'
+import type { ChatMessage } from './ts6Session'
 
 /** Contexto que cada driver recebe: conexão com o servidor + callbacks de estado. */
 export interface DriverContext {
@@ -14,6 +15,8 @@ export interface DriverContext {
   log(level: 'info' | 'warn' | 'error', message: string): void
   /** Altera e grava a configuração do bot (ex.: letras na tela, ajuste de sincronia). */
   updateConfig(patch: Partial<BotConfig>): void
+  /** Comandos que valem para o app inteiro (!ligar…). Devolve true se a mensagem foi um deles. */
+  botCommand?(m: ChatMessage): boolean
   setOnline(): void
   setError(message: string): void
   /** Atualiza o que o painel mostra (tocando agora, fila, pausa). */
